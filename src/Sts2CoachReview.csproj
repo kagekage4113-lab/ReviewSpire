@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- dotnet build -c Release -p:GameDir="C:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2" -->
+  <PropertyGroup>
+    <GameDir Condition="'$(GameDir)'==''">C:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2</GameDir>
+    <GameLibs Condition="'$(GameLibs)'==''">$(GameDir)/data_sts2_windows_x86_64</GameLibs>
+    <CoachDll Condition="'$(CoachDll)'==''">$(GameDir)/mods/Sts2Coach/Sts2Coach.dll</CoachDll>
+    <SystemLibs Condition="'$(SystemLibs)'==''">$(GameLibs)/System*.dll;$(GameLibs)/mscorlib.dll;$(GameLibs)/netstandard.dll</SystemLibs>
+    <AssemblyName>Sts2CoachReview</AssemblyName><TargetFramework>net8.0</TargetFramework><LangVersion>12.0</LangVersion><Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings><GenerateAssemblyInfo>false</GenerateAssemblyInfo><GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies><DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <Deterministic>true</Deterministic><DebugType>none</DebugType><PublicizerRuntimeStrategies>Unsafe</PublicizerRuntimeStrategies><PathMap>$(MSBuildProjectDirectory)=.</PathMap>
+    <NoWarn>$(NoWarn);CS8632;CS0618;CS0436;CS1998;CS4014;CS1701;CS1702;MSB3277;MSB3243</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- ゲームとコーチの、公開されていない所も読むので、ビルドの時だけ全部公開あつかいにする -->
+    <PackageReference Include="Krafs.Publicizer" Version="2.3.0" PrivateAssets="all" ExcludeAssets="contentFiles" />
+    <Publicize Include="sts2;Sts2Coach" IncludeCompilerGeneratedMembers="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="$(SystemLibs)"><Private>false</Private></Reference>
+    <Reference Include="sts2"><HintPath>$(GameLibs)/sts2.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(GameLibs)/0Harmony.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="GodotSharp"><HintPath>$(GameLibs)/GodotSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Sts2Coach"><HintPath>$(CoachDll)</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,40 @@
+using System;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Models;
+
+namespace CoachTest
+{
+    /// <summary>ふり返りビューアのための、名前 → 番号の表と、効果の文。ゲームの一覧を読むだけ</summary>
+    internal static class Names
+    {
+        public static Dictionary<string, string> All()
+        {
+            Dictionary<string, string> o = new();
+            foreach (CardModel c in ModelDb.AllCards) try { o.TryAdd(c.Title.TrimEnd('+'), "CARD:" + c.Id.Entry); } catch { }
+            foreach (PotionModel p in ModelDb.AllPotions) try { o.TryAdd("POTION " + p.Title.GetFormattedText(), p.Id.Entry); } catch { }
+            foreach (EncounterModel e in ModelDb.AllEncounters) try { if (e.RoomType == MegaCrit.Sts2.Core.Rooms.RoomType.Boss) o.TryAdd("BOSS " + e.Id.Entry, e.Title.GetFormattedText()); } catch { }
+            return o;
+        }
+
+        /// <summary>マウスを乗せた時に出す効果の文。kind は card / relic / potion</summary>
+        public static string Tip(string kind, string id, bool up)
+        {
+            if (kind == "relic") return Plain(ModelDb.GetById<RelicModel>(new ModelId("RELIC", id)).DynamicDescription.GetFormattedText());
+            if (kind == "potion") return Plain(ModelDb.GetById<PotionModel>(new ModelId("POTION", id)).DynamicDescription.GetFormattedText());
+            CardModel c = ModelDb.GetById<CardModel>(new ModelId("CARD", id));
+            if (up) { c = c.ToMutable(); c.UpgradeInternal(true); c.FinalizeUpgradeInternal(); }
+            return Plain(c.GetDescriptionForPile(PileType.None));
+        }
+
+        // 色の印を取り、絵は文字に置きかえる
+        private static string Plain(string s)
+        {
+            s = Regex.Replace(s, @"\[img[^\]]*\][^\[]*star[^\[]*\[/img\]", "★", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"\[img[^\]]*\][^\[]*energy[^\[]*\[/img\]", "(エナジー)", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"\[img[^\]]*\][^\[]*\[/img\]", "");
+            return Regex.Replace(s, @"\[/?[a-zA-Z_]+[^\]]*\]", "").Trim();
+        }
+    }
+}
