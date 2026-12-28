@@ -3,6 +3,7 @@
 import json, pathlib, shutil, sys, time
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE)); sys.dont_write_bytecode = True
+import lang                                                                 # noqa: E402
 
 
 def lines(p):
@@ -25,20 +26,21 @@ def convert(watch, decisions, engine, seed):
         X = [w for w in watch if w.get("run") == r["run"] and w["what"] in ("ask", "auto", "deck")]
         if not X:
             continue
+        a = r.get("coach") or "jpn"; c = lambda s, k: lang.canon(s, k, a)       # AI Coach の言葉の言語。中の処理は日本語の言葉にそろえる
         f0 = min(x["floor"] for x in X); out = [o for o in out if o["floor"] < f0]; E = [e for e in E if e["floor"] < f0]; seen = set()
         for x in X:
             if x["what"] == "deck":
-                out.append(dict(x, kind="deck")); continue
+                out.append(dict(x, kind="deck", lang=r.get("lang") or "jpn")); continue
             if x["what"] == "ask":
                 if x["step"] in seen:
                     continue                                                # 地図を見て戻っただけ
                 n += 1; p = you.get((x["run"], x["step"]))
                 if p is None:
                     lost += 1; continue                                     # 打つ前に場面が変わった・読み取れなかった
-                seen.add(x["step"]); y = dict(x, pick=p, ask=True, by="you")
+                seen.add(x["step"]); y = dict(x, pick=c(p, x["kind"]), ask=True, by="you", options=[dict(o, move=c(o["move"], x["kind"])) for o in x["options"]])
             else:
-                y = dict(x, ask=False, by="you", win=None, options=[])
-            y["order"] = x["serial"]; out.append(y)
+                y = dict(x, pick=c(x["pick"], x["kind"]), ask=False, by="you", win=None, options=[])
+            y["order"] = x["serial"]; y["lang"] = r.get("lang") or "jpn"; out.append(y)
             if (x["run"], x["serial"]) in eng:
                 E.append(dict(eng[(x["run"], x["serial"])], pick=y["pick"], options=y["options"][:1]))
     return out, E, n, lost

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Models;
@@ -18,6 +19,29 @@ namespace CoachTest
             return o;
         }
 
+        /// <summary>
+        /// ゲームの言葉の表から、名前だけを集める(「表:番号.title」→ 名前)。ランを遊んだ時と、見る時の表示言語が違っても、カードなどの名前を変えられるようにするため。
+        /// 色などの印は取る(Sts2Coach の Labels と同じ)
+        /// </summary>
+        public static Dictionary<string, string> Loc(string lang)
+        {
+            Dictionary<string, string> o = new();
+            foreach (string t in new[] { "cards", "relics", "potions", "powers", "monsters", "encounters", "events", "ancients", "enchantments", "modifiers", "characters", "rest_site_ui" })
+            {
+                string path = $"res://localization/{lang}/{t}.json";
+                if (!Godot.FileAccess.FileExists(path)) continue;
+                try
+                {
+                    using JsonDocument d = JsonDocument.Parse(Godot.FileAccess.GetFileAsString(path));
+                    foreach (JsonProperty p in d.RootElement.EnumerateObject())
+                        if (p.Value.ValueKind == JsonValueKind.String && (p.Name.EndsWith(".title", StringComparison.OrdinalIgnoreCase) || p.Name.EndsWith(".name", StringComparison.OrdinalIgnoreCase)))
+                            o[t + ":" + p.Name] = Regex.Replace(p.Value.GetString()!, @"\[/?[^\[\]]*\]", "").Replace("\n", " ").Trim();
+                }
+                catch { }
+            }
+            return o;
+        }
+
         /// <summary>マウスを乗せた時に出す効果の文。kind は card / relic / potion</summary>
         public static string Tip(string kind, string id, bool up)
         {
@@ -32,7 +56,7 @@ namespace CoachTest
         private static string Plain(string s)
         {
             s = Regex.Replace(s, @"\[img[^\]]*\][^\[]*star[^\[]*\[/img\]", "★", RegexOptions.IgnoreCase);
-            s = Regex.Replace(s, @"\[img[^\]]*\][^\[]*energy[^\[]*\[/img\]", "(エナジー)", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"\[img[^\]]*\][^\[]*energy[^\[]*\[/img\]", Sts2Coach.Texts.GameLanguage == "jpn" ? "(エナジー)" : "(Energy)", RegexOptions.IgnoreCase);
             s = Regex.Replace(s, @"\[img[^\]]*\][^\[]*\[/img\]", "");
             return Regex.Replace(s, @"\[/?[a-zA-Z_]+[^\]]*\]", "").Trim();
         }

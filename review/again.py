@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """ふり返りMOD: 終わったランの全ターンを、AIが打ち直したらどうなるかを裏で調べる(高速エンジン coach_engine.exe)。
-途中でゲームを閉じても、次に起動した時に続きから調べる。1つだけ動く"""
+途中でゲームを閉じても、次に起動した時に続きから調べる。1つだけ動く。ゲームの表示言語が変わった時は、前のランの文も作り直す"""
 import os, pathlib, socket, subprocess, sys, time
 HERE = pathlib.Path(__file__).resolve().parent; sys.dont_write_bytecode = True; sys.path.insert(0, str(HERE)); EXE = HERE / "coach_engine.exe"
 
@@ -10,14 +10,27 @@ def start(home):
     subprocess.Popen([sys.executable, "-B", str(HERE / "again.py"), str(home)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, **kw)
 
 
+def note(home, d, say):
+    with open(home / "review.log", "a", encoding="utf-8") as g:
+        g.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {d.name}: {say}\n")
+
+
 def main(home):
-    import lines, view_replay
+    import lang, lines, view_replay
+    home = pathlib.Path(home); now = lang.current(home)
+    for d in sorted((home / "runs").glob("*"), key=lambda p: p.name, reverse=True):      # ゲームの表示言語が変わったら、前のランの文も作り直す
+        was = (d / "lang.txt").read_text(encoding="utf-8").strip() if (d / "lang.txt").exists() else "jpn"
+        if was == now or not (d / "replay.jsonl").exists() or not (d / "src" / "run.json").exists():
+            continue
+        try:
+            view_replay.build(d)
+        except Exception as e:
+            note(home, d, f"言語を変えられません: {e!r}")
     lk = socket.socket()
     try:
         lk.bind(("127.0.0.1", 47781))
     except OSError:
         return
-    home = pathlib.Path(home)
     for d in sorted((home / "runs").glob("[0-9]*"), key=lambda p: p.name, reverse=True):
         if not (d / "engine.jsonl").exists() or not (d / "replay.jsonl").exists():
             continue
@@ -28,8 +41,7 @@ def main(home):
                 (d / q).unlink(missing_ok=True)
         except Exception as e:                                              # 失敗しても、今までの画面は見られる
             say = f"打ち直しに失敗: {e!r}"
-        with open(home / "review.log", "a", encoding="utf-8") as g:
-            g.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {d.name}: {say}\n")
+        note(home, d, say)
 
 
 if __name__ == "__main__":

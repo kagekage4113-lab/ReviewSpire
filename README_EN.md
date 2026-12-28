@@ -1,0 +1,89 @@
+# ReviewSpire
+
+**A Slay the Spire 2 mod that shows, after each run, why you lost and what you could have played instead.**
+
+> Mod id: **Sts2CoachReview** / For Slay the Spire 2 **v0.115.0**, solo, **English and Japanese** (follows the language of the game)
+>
+> [日本語の説明](README.md)
+
+![Overview: why the run was lost, the turning points and what the AI would have done](docs/easy_en.png)
+
+**Overview**: the reason for the loss and up to three turning points. At point 3, the AI replayed the turn from the same hand and won 10 of 40; after the line actually played it won 0.
+
+![Details: every move with its rating, and the line the AI found](docs/detail_en.png)
+
+**Details**: every move with its rating, and the line the AI found for that turn.
+
+The screenshots also have [ReplaySpire](https://github.com/kagekage4113-lab/ReplaySpire) installed. ReviewSpire works without it.
+
+## What it does
+
+Just play. After a run, open **Run Review** at the top right of the main menu.
+
+- **Overview**: a one-line verdict, up to three turning points, what the AI would have done, and what to try next run
+- **Details**: win rate by floor, a rating for every move, your hand and piles, and the map (your path and the AI's pick)
+- **AI's replay**: the AI replays every turn from the same hand, 40 times each. **Only moves that really cost you something are marked red.** If the AI could not win the fight either, the review says the path was the problem, or that it was mostly out of your control
+- While you play it only records. **It never clicks, and it never shows advice**
+
+The text is made by filling fixed sentences with the recorded numbers. No language model is used, there is nothing to pay for and no API key.
+
+## Install
+
+**Run `install.bat` once.** The AI that rates the run ([AI Coach](https://github.com/jkomiyama/sts2_coaching) by jkomiyama) is installed with it.
+
+1. Download one of these from [Releases](../../releases) and extract all of it
+
+   | File | Contents |
+   |---|---|
+   | `ReviewSpire-x.x.x.zip` | ReviewSpire + the AI |
+   | `ReviewSpire-AllInOne-x.x.x.zip` | ReviewSpire + the AI + [ReplaySpire](https://github.com/kagekage4113-lab/ReplaySpire) |
+
+2. Close the game and double-click `install.bat`. **The first time it downloads about 5 GB, which can take from a few minutes to tens of minutes.** If it stops halfway, run it again: it skips what is already done
+3. Start the game as usual (if it asks whether to load mods, allow it)
+
+You need Windows 10 / 11 (64-bit), the game at v0.115.0 and 7 GB free on the drive of the game. It uses an NVIDIA GPU if you have one, otherwise the CPU. If AI Coach is already installed, it is used as it is, with no download.
+
+To remove it, run `uninstall.bat`. Your records are kept, and it asks whether to remove the AI as well.
+
+**If you have ReplaySpire from the Steam Workshop, do not use the `AllInOne` zip**, or you will have it twice. The two mods work alone, installed separately, or together.
+
+With both installed, the main menu has one button (**Review / Replays**), and **▶ Practice from turn N** lets you replay the fight you are looking at with the same draws.
+
+## Good to know
+
+- **The win rate is the chance that the AI would win the run if it played on from there.** It is the AI's estimate and is not always right
+- The AI takes one or two minutes to load. Moves made before that are not rated
+- The replays are calculated in the background after the run (a few minutes, up to half of the CPU). You can read the review before they are done
+- In long boss fights the engine that replays turns is weaker than the AI that rates them
+- In other languages the text is in English, with card and enemy names in the language of the game
+- An update of the game or of AI Coach can break the mod
+
+## What it does on your PC
+
+- **Your play data is never sent anywhere.** The only downloads happen when you run `install.bat`: the official installer of AI Coach gets its parts (Python, PyTorch) and the model from where they are published. They go to `Sts2Coach_AI` in the game folder
+- While you play it writes only to `%LOCALAPPDATA%\Sts2CoachReview` (AI Coach: `%LOCALAPPDATA%\Sts2Coach`). **It only reads your saves**
+- After a run it starts `review/finish.py` with the Python of AI Coach, then `review/coach_engine.exe` for the replays
+- It uses `127.0.0.1:47781` only as a mark so that two calculations never run at once. Nothing can connect from outside
+- `coach_engine.exe` is not signed. You can delete it and the mod still works, without the AI's replays. How to build it: [engine/BUILD.md](engine/BUILD.md)
+
+To see the advice of AI Coach while you play, set `hide_advice` to `false` in `%LOCALAPPDATA%\Sts2CoachReview\review.config.json`.
+
+## Build
+
+You need the .NET SDK 8 or later, the game and AI Coach.
+
+```powershell
+dotnet build src\Sts2CoachReview.csproj -c Release -p:GameDir="C:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2"
+```
+
+Put `Sts2CoachReview.dll`, `src/Sts2CoachReview.json`, `review` (with `coach_engine.exe`) and `licenses` in `mods\Sts2CoachReview`.
+
+## Credits
+
+- The AI that rates the run, the code that reads the screen and the word lists in `review/words.txt`: [jkomiyama/sts2_coaching](https://github.com/jkomiyama/sts2_coaching) (MIT). The `AI_Coach` folder in the zip is its official release, unmodified
+- The turn replays and the detailed board export: [tfriedel/spire-mentor](https://github.com/tfriedel/spire-mentor) (MIT)
+- The look of the screen, and practice: [ReplaySpire](https://github.com/kagekage4113-lab/ReplaySpire) (MIT)
+
+Art, icons and card text are read from your own copy of the game and are not in this repository.
+
+MIT license ([LICENSE](LICENSE), [licenses](licenses)). Slay the Spire 2 is a game by Mega Crit. This mod is unofficial and not affiliated with Mega Crit.

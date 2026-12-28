@@ -18,6 +18,22 @@ namespace CoachTest
     internal static class Viewer
     {
         public static string Dir = "";
+
+        /// <summary>ゲームの表示言語(jpn・eng など)。日本語なら日本語、ほかは英語で出す。カードなどの名前は、いつもゲームの言語</summary>
+        internal static Func<string> Lang = () => "jpn";
+        private static bool _en;
+
+        private static string T(string ja, string en) => _en ? en : ja;
+
+        /// <summary>階の種類。view.json の中では、言語に関係なく日本語の言葉(絵を選ぶのにも使う)</summary>
+        private static string Rm(string room) => !_en ? room : room switch { "敵" => "Fight", "エリート" => "Elite", "ボス" => "Boss", "休憩所" => "Rest site", "店" => "Shop", "宝箱" => "Treasure", "イベント" => "Event", "はじまり" => "Start", _ => room };
+
+        /// <summary>何階か。表や見出しの短い書き方</summary>
+        private static string Fl(string n) => T(n + "階", "F" + n);
+
+        /// <summary>言語が変わった時に、覚えた分を忘れる</summary>
+        internal static void Forget() { _names = null; Tips.Clear(); Cache.Clear(); }
+
         private static NMainMenu? _on;
         private static Button? _open, _other;
 
@@ -28,9 +44,11 @@ namespace CoachTest
         public static void Tick()
         {
             if (_on != null && _open != null && GodotObject.IsInstanceValid(_on) && GodotObject.IsInstanceValid(_open) && _open.Visible == Busy(_on)) _open.Visible = !_open.Visible;
+            if (_open != null && _en != (Lang() != "jpn")) { if (GodotObject.IsInstanceValid(_open)) _open.QueueFree(); (_open, _on) = (null, null); }      // 言語を変えたら、ボタンも作り直す
             if (Dir.Length == 0 || NGame.Instance?.MainMenu is not { } menu || ReferenceEquals(menu, _on) || !GodotObject.IsInstanceValid(menu) || !menu.IsNodeReady()) return;
             _on = menu;
-            Button open = Btn("ふり返り", () => Open(menu));
+            _en = Lang() != "jpn";
+            Button open = Btn(T("ふり返り", "Run Review"), () => Open(menu));
             open.AddThemeFontSizeOverride("font_size", 24);
             open.Theme = Look();
             menu.AddChild(open);
@@ -43,7 +61,7 @@ namespace CoachTest
             {
                 _other = other;
                 other.Visible = false;
-                open.Text = "ふり返り・リプレイ";
+                open.Text = T("ふり返り・リプレイ", "Review / Replays");
                 open.OffsetLeft = -360;
             }
         }
@@ -160,7 +178,7 @@ namespace CoachTest
             if (B(P(row, "end"))) return null;
             string id = S(P(row, "id"));
             if (id != "") return CardArt(id, ch);
-            string name = S(P(row, "p")).Split(" → ")[0].Replace("を使う", "").Replace("を捨てる", "").TrimEnd('+');
+            string name = (S(P(row, "nm")) is { Length: > 0 } nm ? nm : S(P(row, "p")).Split(" → ")[0].Replace("を使う", "").Replace("を捨てる", "")).TrimEnd('+');
             if (name.StartsWith('#') && name.IndexOf(' ') is > 0 and int k) name = name[(k + 1)..];
             string to = Find(name);
             return to.StartsWith("CARD:") ? CardArt(to[5..], ch) : Potion(name);
@@ -222,9 +240,17 @@ namespace CoachTest
             if (!Tips.TryGetValue(key, out string? t))
             {
                 try { t = Tip(kind, id, up); } catch (Exception e) { t = ""; GD.PushWarning($"coach viewer tip {key}: {e.Message}"); }
-                Tips[key] = t = string.Join("\n", t.Split('\n').SelectMany(x => x.Length <= 28 ? new[] { x } : x.Chunk(28).Select(c => new string(c))));      // 吹き出しは折り返さないので、ここで切る
+                Tips[key] = t = string.Join("\n", t.Split('\n').SelectMany(Wrap));      // 吹き出しは折り返さないので、ここで切る
             }
             return t == "" ? title : title + "\n" + t;
+        }
+
+        private static IEnumerable<string> Wrap(string x)
+        {
+            if (!x.Contains(' ')) return x.Length <= 28 ? new[] { x } : x.Chunk(28).Select(c => new string(c));
+            List<string> o = new() { "" };
+            foreach (string w in x.Split(' ')) if (o[^1].Length > 0 && o[^1].Length + w.Length > 48) o.Add(w); else o[^1] += (o[^1] == "" ? "" : " ") + w;
+            return o;
         }
 
         private static TextureRect Pic(Texture2D t, float w, float h, string tip) => new() { Texture = t, CustomMinimumSize = new Vector2(w, h), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, TooltipText = tip, MouseFilter = Control.MouseFilterEnum.Stop };
@@ -244,7 +270,7 @@ namespace CoachTest
 
         private static string Esc(string s) => s.Replace("[", "[lb]");
 
-        private static string Pct(double? v) => v is not { } x ? "–" : x > 0 && x < .005 ? "1%未満" : Math.Round(x * 100) + "%";
+        private static string Pct(double? v) => v is not { } x ? "–" : x > 0 && x < .005 ? T("1%未満", "<1%") : Math.Round(x * 100) + "%";
 
         private static string Sign(double v) => (v > 0 ? "+" : v < 0 ? "-" : "±") + Math.Abs(v);
 
@@ -275,8 +301,8 @@ namespace CoachTest
                         r.F = L(P(r.D, "floors"));
                         r.Ch = S(P(r.D, "cid"));
                         r.Time = long.TryParse(Path.GetFileName(d), out long unix) ? DateTimeOffset.FromUnixTimeSeconds(unix).LocalDateTime : at;
-                        string end = B(P(r.D, "win")) ? "クリア" : B(P(r.D, "open")) ? $"{r.F.Count}階まで(途中)" : $"{r.F.Count}階で負け";
-                        r.Title = $"{r.Time:MM/dd HH:mm}\n{(B(P(r.D, "dread")) ? "ドレッド" : "A" + S(P(r.D, "asc")))} {end}";
+                        string end = B(P(r.D, "win")) ? T("クリア", "Victory") : B(P(r.D, "open")) ? T($"{r.F.Count}階まで(途中)", $"F{r.F.Count} (in progress)") : T($"{r.F.Count}階で負け", $"Lost on F{r.F.Count}");
+                        r.Title = $"{r.Time:MM/dd HH:mm}\n{(B(P(r.D, "dread")) ? T("ドレッド", "Dread") : "A" + S(P(r.D, "asc")))} {end}";
                         Cache[p] = c = (at, r);
                     }
                     string named = Path.Combine(d, "name.txt");
@@ -295,8 +321,9 @@ namespace CoachTest
 
         private static void Open(NMainMenu menu)
         {
+            _en = Lang() != "jpn";
             Vector2 full = menu.GetViewport().GetVisibleRect().Size;
-            Window win = new() { Title = "ふり返り", Size = (Vector2I)full, Borderless = true, Exclusive = false, Transient = true, Theme = Look() };
+            Window win = new() { Title = T("ふり返り", "Run Review"), Size = (Vector2I)full, Borderless = true, Exclusive = false, Transient = true, Theme = Look() };
             menu.AddChild(win);
             win.CloseRequested += win.QueueFree;
             win.WindowInput += e => { if (e is InputEventKey { Pressed: true, Keycode: Key.Escape }) win.QueueFree(); };
@@ -318,14 +345,14 @@ namespace CoachTest
             top.AddChild(head);
             Control gap = new() { CustomMinimumSize = new Vector2(16, 0) };
             top.AddChild(gap);
-            Button simple = Btn("かんたん", () => { }), deep = Btn("くわしく", () => { });
+            Button simple = Btn(T("かんたん", "Overview"), () => { }), deep = Btn(T("くわしく", "Details"), () => { });
             top.AddChild(simple);
             top.AddChild(deep);
             top.AddChild(new Control { CustomMinimumSize = new Vector2(12, 0) });
             HFlowContainer relics = new() { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, ClipContents = true };
             top.AddChild(relics);
-            if (_other != null && GodotObject.IsInstanceValid(_other)) top.AddChild(Btn("リプレイビューア", () => { win.QueueFree(); _other.EmitSignal(BaseButton.SignalName.Pressed); }));      // 両方入っている時だけ
-            top.AddChild(Btn("×　閉じる", win.QueueFree));
+            if (_other != null && GodotObject.IsInstanceValid(_other)) top.AddChild(Btn(T("リプレイビューア", "Replay Viewer"), () => { win.QueueFree(); _other.EmitSignal(BaseButton.SignalName.Pressed); }));      // 両方入っている時だけ
+            top.AddChild(Btn(T("×　閉じる", "×  Close"), win.QueueFree));
 
             HBoxContainer cols = new() { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
             box.AddChild(cols);
@@ -335,7 +362,7 @@ namespace CoachTest
             left.AddChild(filter);
             ItemList runs = new() { FixedIconSize = new Vector2I(36, 36), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
             left.AddChild(runs);
-            Button drop = Btn("このランを消す", () => { });
+            Button drop = Btn(T("このランを消す", "Remove this run"), () => { });
             HBoxContainer acts = new();
             left.AddChild(acts);
             Control road = new() { CustomMinimumSize = new Vector2(0, 476), ClipContents = true, MouseFilter = Control.MouseFilterEnum.Stop };
@@ -393,14 +420,14 @@ namespace CoachTest
             RichTextLabel name = new() { BbcodeEnabled = true, ScrollActive = false, ClipContents = true, AutowrapMode = TextServer.AutowrapMode.Off, CustomMinimumSize = new Vector2(100, 26), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
             name.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
             line.AddChild(name);
-            Button drill = Btn("このターンから練習", () => { });          // リプレイMODがあって、この戦闘の記録がある時だけ
+            Button drill = Btn(T("このターンから練習", "Practice from this turn"), () => { });          // リプレイMODがあって、この戦闘の記録がある時だけ
             line.AddChild(drill);
-            Button things = Btn("デッキ", () => { });
+            Button things = Btn(T("デッキ", "Deck"), () => { });
             line.AddChild(things);
-            Button unfold = Btn("ひらく", () => { }), fold = Btn("とじる", () => { });
+            Button unfold = Btn(T("ひらく", "Expand"), () => { }), fold = Btn(T("とじる", "Collapse"), () => { });
             line.AddChild(unfold);
             line.AddChild(fold);
-            CheckBox byHp = new() { Text = "戦闘後HPで見る" };
+            CheckBox byHp = new() { Text = T("戦闘後HPで見る", "Show HP after fight") };
             line.AddChild(byHp);
             PanelContainer kitBox = new();
             body.AddChild(kitBox);
@@ -411,8 +438,8 @@ namespace CoachTest
             Control fight = new() { MouseFilter = Control.MouseFilterEnum.Pass, SizeFlagsVertical = Control.SizeFlags.ExpandFill, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             slide.AddChild(fight);
             Tree table = new() { Columns = 6, HideRoot = true, ColumnTitlesVisible = true, SelectMode = Tree.SelectModeEnum.Row, AllowReselect = true, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-            string[] titles = { "行動", "起きたこと", "AI評価", "差", "戦闘後HP", "AIなら" };
-            int[] wide = { 230, 230, 66, 52, 86, 130 };
+            string[] titles = { T("行動", "Action"), T("起きたこと", "What happened"), T("AI評価", "Win rate"), T("差", "Diff"), T("戦闘後HP", "HP after"), T("AIなら", "AI's move") };
+            int[] wide = { 230, 230, _en ? 76 : 66, 52, 86, 130 };
             for (int c = 0; c < 6; c++)
             {
                 table.SetColumnTitle(c, titles[c]);
@@ -450,7 +477,7 @@ namespace CoachTest
                 foreach (Node c in relics.GetChildren()) { relics.RemoveChild(c); c.QueueFree(); }
                 if (run == null) return;
                 foreach (JsonElement r in L(P(run.D, "relics")).Where(r => (N(r[2]) ?? 1) <= floor))
-                    if (Relic(S(r[0])) is { } t) relics.AddChild(Pic(t, 30, 30, Effect($"{S(r[1])}({S(r[2])}階)", "relic", S(r[0]))));
+                    if (Relic(S(r[0])) is { } t) relics.AddChild(Pic(t, 30, 30, Effect($"{S(r[1])}{T($"({S(r[2])}階)", $" (F{S(r[2])})")}", "relic", S(r[0]))));
                     else relics.AddChild(Word(S(r[1]), "#c3cbda"));
                 JsonElement kit0 = P(floor <= run.F.Count ? run.F[floor - 1] : run.F.LastOrDefault(f => P(f, "kit").ValueKind == JsonValueKind.Object), "kit");
                 List<string> bag = L(P(kit0, "potions")).Select(S).ToList();
@@ -471,7 +498,7 @@ namespace CoachTest
                 foreach (JsonElement m in all1)
                 {
                     int a = P(m, "act").GetInt32();
-                    Button b = Btn($"{a}層", () => { act = a; Acts(); });
+                    Button b = Btn(T($"{a}層", $"Act {a}"), () => { act = a; Acts(); });
                     b.Modulate = new Color(1, 1, 1, a == act ? 1 : .5f);
                     acts.AddChild(b);
                 }
@@ -550,7 +577,7 @@ namespace CoachTest
                         road.DrawCircle(at, 8, new Color((N(P(marks[i], "d")) ?? 0) < 0 ? "#d04848" : "#2f9e5f"));
                         road.DrawString(font, at + new Vector2(-8, 5), (i + 1).ToString(), HorizontalAlignment.Center, 16, 12, Colors.White);
                     }
-                road.DrawString(font, new Vector2(8, road.Size.Y - 7), (paper ? "赤" : "白") + ": 通った道　青: AIのおすすめ", HorizontalAlignment.Left, -1, 12, new Color(Dim));
+                road.DrawString(font, new Vector2(8, road.Size.Y - 7), T((paper ? "赤" : "白") + ": 通った道　青: AIのおすすめ", (paper ? "Red" : "White") + ": your path   Blue: AI's pick"), HorizontalAlignment.Left, -1, 12, new Color(Dim));
             };
 
             // その点に近い地図の点。(列, 段, 通った階か0)
@@ -572,16 +599,16 @@ namespace CoachTest
                 else if (e is InputEventMouseMotion mm)
                 {
                     if (Under(mm.Position) is not { } u) { road.TooltipText = ""; return; }
-                    string t = u.Kind switch { "Monster" => "敵", "Elite" => "エリート", "RestSite" => "休憩所", "Shop" => "店", "Treasure" => "宝箱", "Boss" => "ボス", "Unknown" => "? の部屋", _ => "はじまり" };
-                    if (u.Floor > 0 && u.Floor <= run!.F.Count) { JsonElement f = run.F[u.Floor - 1]; t = $"{u.Floor}階 {S(P(f, "room"))} {S(P(f, "foe"))}\n評価 {Pct(N(P(f, "win")))}　HP {S(P(f, "hp0"))}→{S(P(f, "hp"))}"; }
+                    string t = u.Kind switch { "Monster" => Rm("敵"), "Elite" => Rm("エリート"), "RestSite" => Rm("休憩所"), "Shop" => Rm("店"), "Treasure" => Rm("宝箱"), "Boss" => Rm("ボス"), "Unknown" => T("? の部屋", "? room"), _ => Rm("はじまり") };
+                    if (u.Floor > 0 && u.Floor <= run!.F.Count) { JsonElement f = run.F[u.Floor - 1]; t = $"{Fl(u.Floor.ToString())} {Rm(S(P(f, "room")))} {S(P(f, "foe"))}\n{T("評価", "Win rate")} {Pct(N(P(f, "win")))}　HP {S(P(f, "hp0"))}→{S(P(f, "hp"))}"; }
                     else if (u.Kind == "Boss")
                     {
                         List<JsonElement> lords = L(P(ActMap(), "boss"));
                         int nth = u.R - L(P(ActMap(), "pts")).Where(p => S(p[2]) == "Boss").Min(p => p[1].GetInt32());
-                        if (nth < lords.Count && Find("BOSS " + S(lords[nth])) is { Length: > 0 } name) t = $"{(nth > 0 ? "2体目の" : "")}ボス: {name}(戦っていない)";
+                        if (nth < lords.Count && Find("BOSS " + S(lords[nth])) is { Length: > 0 } name) t = T($"{(nth > 0 ? "2体目の" : "")}ボス: {name}(戦っていない)", $"{(nth > 0 ? "2nd boss" : "Boss")}: {name} (not fought)");
                     }
                     foreach (JsonProperty g in P(ActMap(), "ai").EnumerateObject())
-                        if (g.Value[0].GetInt32() == u.C && g.Value[1].GetInt32() == u.R) t += $"\n{g.Name}階から、AIのおすすめ({Pct(N(g.Value[2]))})";
+                        if (g.Value[0].GetInt32() == u.C && g.Value[1].GetInt32() == u.R) t += "\n" + T($"{g.Name}階から、AIのおすすめ({Pct(N(g.Value[2]))})", $"AI's pick from F{g.Name} ({Pct(N(g.Value[2]))})");
                     road.TooltipText = t;
                 }
             };
@@ -596,7 +623,7 @@ namespace CoachTest
                 {
                     x.SetText(c, cell[c]);
                     if (c is >= 2 and <= 4) x.SetTextAlignment(c, HorizontalAlignment.Right);
-                    if (c is 0 or 1 or 5) x.SetAutowrapMode(c, TextServer.AutowrapMode.Arbitrary);
+                    if (c is 0 or 1 or 5) x.SetAutowrapMode(c, _en ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Arbitrary);
                     x.SetTooltipText(c, " ");
                 }
                 x.SetCustomColor(1, new Color("#9aa4b8"));
@@ -635,8 +662,8 @@ namespace CoachTest
                 if (rows.Count > 0 && came.Count > 2 && N(came[0]) is { } was && N(came[1]) is { } then)      // 戦う前に決まっていた分。打ち方のせいと分けて見せる
                 {
                     JsonElement e1 = P(rows[0], "eng");
-                    string all = e1.ValueKind == JsonValueKind.Object && (then < .6 || (N(P(e1, "a")[0]) ?? 0) >= .7 * (N(P(e1, "n")) ?? 1)) ? $"。AIが初めから全部打っても {S(P(e1, "n"))}回中{S(P(e1, "a")[0])}回勝ち" : "";
-                    TreeItem x = Line(null, "戦闘に入った", $"入る前 {Pct(was)} → 入った時 {Pct(then)}{all}", then, then - was, S(P(rows[0], "h")), S(came[2]), S(came[2]) == "同じ道" ? "#7f8aa0" : "#8fb8ff");
+                    string all = e1.ValueKind == JsonValueKind.Object && (then < .6 || (N(P(e1, "a")[0]) ?? 0) >= .7 * (N(P(e1, "n")) ?? 1)) ? T($"。AIが初めから全部打っても {S(P(e1, "n"))}回中{S(P(e1, "a")[0])}回勝ち", $". Playing it all, the AI won {S(P(e1, "a")[0])} of {S(P(e1, "n"))}") : "";
+                    TreeItem x = Line(null, T("戦闘に入った", "Entered the fight"), T($"入る前 {Pct(was)} → 入った時 {Pct(then)}{all}", $"Before {Pct(was)} → on entering {Pct(then)}{all}"), then, then - was, S(P(rows[0], "h")), S(came[2]), (came.Count > 3 ? B(came[3]) : S(came[2]) == "同じ道") ? "#7f8aa0" : "#8fb8ff");
                     x.SetMetadata(0, -P(rows[0], "t").GetInt32());
                 }
                 for (int at = 0; at < rows.Count; at++)
@@ -651,7 +678,7 @@ namespace CoachTest
                         List<JsonElement> all5 = five.SelectMany(x => L(P(x, "rows"))).Where(m => !B(P(m, "fin"))).ToList();
                         double? w1 = all5.Select(m => N(P(m, "w"))).LastOrDefault(v => v != null), from = N(P(five[0], "w"));
                         int no = all5.Count(m => S(P(m, "mk")) == "no"), ok = all5.Count(m => S(P(m, "mk")) == "good");
-                        pack = Head($"ターン {ns.Min()}〜{ns.Max()}", $"HP {S(P(P(sums.FirstOrDefault(), "s"), "hp"))}　与 {sums.Sum(x => N(P(x, "dealt")) ?? 0)}　被 {sums.Sum(x => N(P(x, "took")) ?? 0)}", w1, null, all5.Select(m => S(P(m, "h"))).LastOrDefault(v => v != "") ?? "", (no > 0 ? $"違う手 {no}　" : "") + (ok > 0 ? $"良い手 {ok}" : ""), no > 0 ? Bad : Good);
+                        pack = Head(T($"ターン {ns.Min()}〜{ns.Max()}", $"Turns {ns.Min()}-{ns.Max()}"), $"HP {S(P(P(sums.FirstOrDefault(), "s"), "hp"))}　{T("与", "dealt")} {sums.Sum(x => N(P(x, "dealt")) ?? 0)}　{T("被", "took")} {sums.Sum(x => N(P(x, "took")) ?? 0)}", w1, null, all5.Select(m => S(P(m, "h"))).LastOrDefault(v => v != "") ?? "", (no > 0 ? T($"違う手 {no}　", $"Worse {no}  ") : "") + (ok > 0 ? T($"良い手 {ok}", $"Better {ok}") : ""), no > 0 ? Bad : Good);
                         if (w1 - from is { } g && Math.Round(g * 100) != 0) { pack.SetText(3, Sign(Math.Round(g * 100))); pack.SetCustomColor(3, new Color(g > 0 ? Good : Bad)); }
                         for (int c = 0; c < 6; c++) pack.SetCustomBgColor(c, new Color("#2a3550"));
                         pack.SetMetadata(0, -1000 - n);
@@ -663,15 +690,15 @@ namespace CoachTest
                     int bad = moves.Count(m => S(P(m, "mk")) == "no"), good = moves.Count(m => S(P(m, "mk")) == "good");
                     JsonElement eng = P(t, "eng");
                     string v0 = S(P(eng, "v"));
-                    TreeItem h = Head($"ターン {n}", $"HP {S(P(P(s, "s"), "hp"))}　与 {S(P(s, "dealt"))}　被 {S(P(s, "took"))}", null, null, "", v0 switch { "bad" => "打ち方で差が出た", "good" => "AIに負けない手", "even" => "AIと同じくらい", _ => (bad > 0 ? $"違う手 {bad}　" : "") + (good > 0 ? $"良い手 {good}" : "") }, v0 == "bad" || (v0 == "" && bad > 0) ? Bad : v0 == "even" ? "#7f8aa0" : Good, pack);
+                    TreeItem h = Head(T($"ターン {n}", $"Turn {n}"), $"HP {S(P(P(s, "s"), "hp"))}　{T("与", "dealt")} {S(P(s, "dealt"))}　{T("被", "took")} {S(P(s, "took"))}", null, null, "", v0 switch { "bad" => T("打ち方で差が出た", "Your play cost you"), "good" => T("AIに負けない手", "As good or better"), "even" => T("AIと同じくらい", "About the same"), _ => (bad > 0 ? T($"違う手 {bad}　", $"Worse {bad}  ") : "") + (good > 0 ? T($"良い手 {good}", $"Better {good}") : "") }, v0 == "bad" || (v0 == "" && bad > 0) ? Bad : v0 == "even" ? "#7f8aa0" : Good, pack);
                     h.SetMetadata(0, -n);
                     if ((N(P(s, "took")) ?? 0) > 0) h.SetCustomColor(1, new Color("#e6b0b0"));
                     turnRow[n] = h;
                     if (eng.ValueKind == JsonValueKind.Object && v0 != "end")      // AIが同じ手札から打ち直した手順と、その結果
                     {
                         JsonElement a = P(eng, "a"), y = P(eng, "y");
-                        string score = $"勝ち AI {S(a[0])}/{S(P(eng, "n"))}・あなた {S(y[0])}/{S(P(eng, "n"))}" + (S(a[0]) == S(y[0]) ? $"\n残りHP AI {S(a[1])}・あなた {S(y[1])}" : "");
-                        TreeItem x = Line(h, "AIが打ち直すなら", string.Join(" → ", L(P(eng, "line")).Select(S)) is { Length: > 0 } q ? q : "ターン終了", null, null, "", score, v0 == "bad" ? Bad : v0 == "good" ? Good : "#7f8aa0");
+                        string score = T($"勝ち AI {S(a[0])}/{S(P(eng, "n"))}・あなた {S(y[0])}/{S(P(eng, "n"))}", $"Wins: AI {S(a[0])}/{S(P(eng, "n"))}, you {S(y[0])}/{S(P(eng, "n"))}") + (S(a[0]) == S(y[0]) ? T($"\n残りHP AI {S(a[1])}・あなた {S(y[1])}", $"\nHP left: AI {S(a[1])}, you {S(y[1])}") : "");
+                        TreeItem x = Line(h, T("AIが打ち直すなら", "AI's replay"), string.Join(" → ", L(P(eng, "line")).Select(S)) is { Length: > 0 } q ? q : T("ターン終了", "End turn"), null, null, "", score, v0 == "bad" ? Bad : v0 == "good" ? Good : "#7f8aa0");
                         x.SetText(2, "");
                         x.SetCustomColor(0, new Color("#8fb8ff"));
                         x.SetCustomColor(1, new Color(v0 == "bad" ? "#cfe0ff" : "#8f9ab0"));
@@ -683,18 +710,18 @@ namespace CoachTest
                     {
                         double? w = N(P(m, "w")), d = w != null && last != null ? w - last : null;
                         bool end = B(P(m, "end")), fin = B(P(m, "fin"));
-                        string sub = string.Join("・", L(P(m, "sub")).Select(S)), mk = S(P(m, "mk")), fx = string.Join("・", L(P(m, "fx")).Select(S));
+                        string sub = string.Join(T("・", ", "), L(P(m, "sub")).Select(S)), mk = S(P(m, "mk")), fx = string.Join(T("・", ", "), L(P(m, "fx")).Select(S));
                         if (end)
                         {
-                            fx = string.Join("、", L(P(s, "enemy")).Select(e => S(e[0]) + " " + Next(e[1])));
-                            fx += (fx != "" ? "　→　" : "") + ((N(P(s, "took")) ?? 0) > 0 ? $"{S(P(s, "took"))}ダメージ" : "ダメージなし");
+                            fx = string.Join(T("、", ", "), L(P(s, "enemy")).Select(e => S(e[0]) + " " + Next(e[1])));
+                            fx += (fx != "" ? "　→　" : "") + ((N(P(s, "took")) ?? 0) > 0 ? T($"{S(P(s, "took"))}ダメージ", $"{S(P(s, "took"))} damage") : T("ダメージなし", "no damage"));
                         }
-                        string ai = S(P(m, "ai")), alt = S(P(m, "alt")), other = alt != "" ? (B(P(m, "late")) ? "先に " : "") + alt : B(P(m, "same")) ? "同じ" : "";      // other = 差が小さいか、順番だけ違う手
-                        if (ai != "" && B(P(m, "late"))) ai = "先に " + ai;
+                        string ai = S(P(m, "ai")), alt = S(P(m, "alt")), other = alt != "" ? (B(P(m, "late")) ? T("先に ", "First: ") : "") + alt : B(P(m, "same")) ? T("同じ", "Same") : "";      // other = 差が小さいか、順番だけ違う手
+                        if (ai != "" && B(P(m, "late"))) ai = T("先に ", "First: ") + ai;
                         JsonElement j = P(m, "ej");
-                        if (ai != "" && j.ValueKind == JsonValueKind.Object) ai += $"(残りHP あなた{S(P(j, "y")[0])}・AI{S(P(j, "a")[0])})";
+                        if (ai != "" && j.ValueKind == JsonValueKind.Object) ai += T($"(残りHP あなた{S(P(j, "y")[0])}・AI{S(P(j, "a")[0])})", $" (HP left: you {S(P(j, "y")[0])}, AI {S(P(j, "a")[0])})");
                         bool calm = end || v0 is "even" or "good" or "end" || (ai == "" && alt == "");      // 打ち直しても差が無かったターン・AIと同じ手・敵の番は、下がっても赤くしない
-                        TreeItem x = Line(h, (end ? "敵の番" : One(S(P(m, "p")), s)) + (sub != "" ? $"({(end ? "次の手札で " : "")}{sub})" : ""), fx, w, d, S(P(m, "h")), ai != "" ? ai : other, ai == "" ? other == "同じ" ? "#6b7488" : "#8fb8ff" : mk == "good" ? Good : Bad, calm);
+                        TreeItem x = Line(h, (end ? T("敵の番", "Enemy turn") : One(S(P(m, "p")), s)) + (sub != "" ? $"{T("", " ")}({(end ? T("次の手札で ", "next hand: ") : "")}{sub})" : ""), fx, w, d, S(P(m, "h")), ai != "" ? ai : other, ai == "" ? alt == "" ? "#6b7488" : "#8fb8ff" : mk == "good" ? Good : Bad, calm);
                         if (Art(m, Ch()) is { } art) { x.SetIcon(0, art); x.SetIconMaxWidth(0, 34); }
                         if (end || fin) x.SetCustomColor(0, new Color("#9aa4b8"));
                         if (fin) { x.ClearCustomBgColor(3); x.SetCustomColor(3, new Color("#cfd6e4")); }
@@ -716,34 +743,34 @@ namespace CoachTest
                 List<JsonElement> got = L(P(f, "got"));
                 if (steps.Count > 0 || got.Count > 0)
                 {
-                    TreeItem h = Head(rows.Count > 0 ? "戦闘の後" : "この階でしたこと");
+                    TreeItem h = Head(rows.Count > 0 ? T("戦闘の後", "After the fight") : T("この階でしたこと", "What you did here"));
                     foreach (JsonElement s in steps)
                     {
                         List<JsonElement> pick = s.GetArrayLength() > 7 ? L(s[6]) : new();
                         double mine = s.GetArrayLength() > 7 ? N(s[7]) ?? 0 : 0;
-                        TreeItem x = Line(h, S(s[0]), s.GetArrayLength() > 5 ? S(s[5]) : "", N(s[2]), N(s[2]) - N(s[1]), "", B(s[3]) ? S(s[4]) : pick.Count > 0 && mine >= .5 ? $"AIも同じ({Pct(mine)})" : "", B(s[3]) ? Bad : Good);
+                        TreeItem x = Line(h, S(s[0]), s.GetArrayLength() > 5 ? S(s[5]) : "", N(s[2]), N(s[2]) - N(s[1]), "", B(s[3]) ? S(s[4]) : pick.Count > 0 && mine >= .5 ? T($"AIも同じ({Pct(mine)})", $"Same as AI ({Pct(mine)})") : "", B(s[3]) ? Bad : Good);
                         foreach (JsonElement q in pick)                 // その場の選択肢と、AIが選ぶ割合
                         {
-                            TreeItem y = Line(x, (B(q[2]) ? "● " : "○ ") + S(q[0]), B(q[2]) ? "← 選んだ" : "", null, null, "", $"AIが選ぶ割合 {Pct(N(q[1]))}", N(q[1]) >= .5 ? Good : Dim);
+                            TreeItem y = Line(x, (B(q[2]) ? "● " : "○ ") + S(q[0]), B(q[2]) ? T("← 選んだ", "← your pick") : "", null, null, "", T($"AIが選ぶ割合 {Pct(N(q[1]))}", $"AI picks it {Pct(N(q[1]))}"), N(q[1]) >= .5 ? Good : Dim);
                             y.SetText(2, "");
                             y.SetCustomColor(0, new Color(B(q[2]) ? Card : "#9aa4b8"));
                         }
                         if (pick.Count > 3) x.Collapsed = true;          // 店のように選択肢が多い所は、たたんでおく
                     }
-                    foreach (JsonElement g in got) { TreeItem x = Line(h, $"呪い「{S(g[0])}」が付いた", S(g[1]), null, null, "", ""); x.SetText(2, ""); x.SetCustomColor(0, new Color(Bad)); }
+                    foreach (JsonElement g in got) { TreeItem x = Line(h, T($"呪い「{S(g[0])}」が付いた", $"Got a curse: {S(g[0])}"), S(g[1]), null, null, "", ""); x.SetText(2, ""); x.SetCustomColor(0, new Color(Bad)); }
                 }
                 foreach (JsonElement a in L(P(f, "alt")))
                 {
-                    TreeItem h = Head("カード報酬", "その札を持っている時の評価。差は、取った物との差");
+                    TreeItem h = Head(T("カード報酬", "Card reward"), T("その札を持っている時の評価。差は、取った物との差", "Win rate with that card in the deck, compared with your pick"));
                     double? took = L(a).Where(c => B(c[2])).Select(c => N(c[1])).FirstOrDefault();
                     foreach (JsonElement c in L(a))
                     {
-                        TreeItem x = Line(h, S(c[0]), B(c[2]) ? "← 選んだ" : "", N(c[1]), B(c[2]) ? null : N(c[1]) - took, "", "");
+                        TreeItem x = Line(h, S(c[0]), B(c[2]) ? T("← 選んだ", "← your pick") : "", N(c[1]), B(c[2]) ? null : N(c[1]) - took, "", "");
                         if (B(c[2])) { x.SetCustomColor(0, new Color(Card)); x.SetCustomColor(1, new Color(Card)); }
                     }
                 }
                 foreach (JsonElement m in L(P(f, "moves")).Where(m => S(P(m, "k")) == "Map"))
-                    Head("次の道", S(P(m, "pick")), null, null, "", S(P(m, "mk")) == "no" ? S(L(P(m, "ai"))[0][0]) : "", Bad);
+                    Head(T("次の道", "Next path"), S(P(m, "pick")), null, null, "", S(P(m, "mk")) == "no" ? S(L(P(m, "ai"))[0][0]) : "", Bad);
             }
 
             // 敵が1体だけなら、狙った相手の名前は書かない(幅の節約)
@@ -782,7 +809,7 @@ namespace CoachTest
                     string say = art == null || named ? label.TrimEnd('+') + tail : tail;
                     if (say != "") one.AddChild(Word(say, up ? Up : Card));
                 }
-                if (!any) into.AddChild(Word("なし", Dim));
+                if (!any) into.AddChild(Word(T("なし", "none"), Dim));
                 into.AddChild(new Control { CustomMinimumSize = new Vector2(8, 0) });
             }
 
@@ -795,8 +822,8 @@ namespace CoachTest
                 things.Visible = k.ValueKind == JsonValueKind.Object;
                 bool on = beats.Count > 0 ? kitWar : kitOpen;      // 戦闘の階では、手札・山札・捨て札で分かるので、ふだんはしまっておく
                 kitBox.Visible = things.Visible && on;
-                things.Text = on ? "デッキ ▲" : "デッキ ▼";
-                if (kitBox.Visible) Row(kit, $"デッキ{S(P(k, "n"))}枚", Cards(P(k, "deck")), 38, 28);
+                things.Text = T("デッキ", "Deck") + (on ? " ▲" : " ▼");
+                if (kitBox.Visible) Row(kit, T($"デッキ{S(P(k, "n"))}枚", $"Deck ({S(P(k, "n"))})"), Cards(P(k, "deck")), 38, 28);
             }
 
             void Board(int turn)
@@ -824,7 +851,7 @@ namespace CoachTest
                         bar.DrawString(bar.GetThemeDefaultFont(), new Vector2(0, 17), $"{hp}/{max}", HorizontalAlignment.Center, wide, 14, Colors.White);
                     };
                     row.AddChild(bar);
-                    if (N(P(e, "block")) > 0) row.AddChild(Word($"ブロック {S(P(e, "block"))}", "#9cc4ff"));
+                    if (N(P(e, "block")) > 0) row.AddChild(Word($"{T("ブロック", "Block")} {S(P(e, "block"))}", "#9cc4ff"));
                     if (more != "") row.AddChild(Word(more, "#e6ebf5"));
                     foreach (JsonElement p in L(P(e, "powers")))
                     {
@@ -838,25 +865,25 @@ namespace CoachTest
                     }
                     return row;
                 }
-                Side(board, $"自分(ターン{turn}の初め)", s, "#3d9a68", $"エナジー {S(P(s, "energy"))}");
+                Side(board, T($"自分(ターン{turn}の初め)", $"You (start of turn {turn})"), s, "#3d9a68", $"{T("エナジー", "Energy")} {S(P(s, "energy"))}");
                 board.AddChild(pair);
-                foreach (JsonElement e in foes) Side(pair, S(P(e, "name")), e, "#b8483f", "次: " + Next(P(e, "intents")));
+                foreach (JsonElement e in foes) Side(pair, S(P(e, "name")), e, "#b8483f", T("次: ", "Next: ") + Next(P(e, "intents")));
                 List<JsonElement> pile = L(P(t, "pile")), count = L(P(s, "piles"));
                 HFlowContainer hand = new();
                 board.AddChild(hand);
-                Row(hand, "手札", L(P(s, "hand")).Select(c => (S(c[0]), IdOf(S(c[0])), 1)), 36, 27, true);
+                Row(hand, T("手札", "Hand"), L(P(s, "hand")).Select(c => (S(c[0]), IdOf(S(c[0])), 1)), 36, 27, true);
                 if (count.Count < 3) return;
                 HFlowContainer piles = new();
                 board.AddChild(piles);
-                Button more = Btn(pileOpen && pile.Count == 3 ? "▲" : $"山札 {S(count[0])}・捨て札 {S(count[1])}・廃棄 {S(count[2])}{(pile.Count == 3 ? " ▼" : "")}", () => { pileOpen = !pileOpen; Board(shown); });
+                Button more = Btn(pileOpen && pile.Count == 3 ? "▲" : T($"山札 {S(count[0])}・捨て札 {S(count[1])}・廃棄 {S(count[2])}", $"Draw {S(count[0])}, Discard {S(count[1])}, Exhaust {S(count[2])}") + $"{(pile.Count == 3 ? " ▼" : "")}", () => { pileOpen = !pileOpen; Board(shown); });
                 more.Disabled = pile.Count < 3;
-                more.TooltipText = "中身を出す/しまう。山札は種類の順で、引く順番ではありません";
+                more.TooltipText = T("中身を出す/しまう。山札は種類の順で、引く順番ではありません", "Show or hide the piles. The draw pile is sorted by type, not in draw order.");
                 foreach (string q in new[] { "normal", "hover", "pressed", "disabled" }) more.AddThemeStyleboxOverride(q, new StyleBoxEmpty());
                 more.AddThemeColorOverride("font_color", new Color("#8fb8ff"));
                 piles.AddChild(more);
                 if (pileOpen && pile.Count == 3)
                     for (int i = 0; i < 3; i++)
-                        if (L(pile[i]).Count > 0) Row(piles, new[] { "山札", "捨て札", "廃棄" }[i] + S(count[i]), Cards(pile[i]), 32, 24);
+                        if (L(pile[i]).Count > 0) Row(piles, new[] { T("山札", "Draw "), T("捨て札", "Discard "), T("廃棄", "Exhaust ") }[i] + S(count[i]), Cards(pile[i]), 32, 24);
             }
 
             // リプレイMODの記録があれば、見ているターンから練習できる
@@ -865,13 +892,13 @@ namespace CoachTest
             void Drill()
             {
                 drill.Visible = Tape() != null;
-                drill.Text = $"▶ ターン{Math.Max(1, shown)}から練習";
-                drill.TooltipText = "リプレイMODで、同じ引き・同じ敵の動きのまま、このターンからやり直します(別の窓が開きます。本物のセーブには影響しません)";
+                drill.Text = T($"▶ ターン{Math.Max(1, shown)}から練習", $"▶ Practice from turn {Math.Max(1, shown)}");
+                drill.TooltipText = T("リプレイMODで、同じ引き・同じ敵の動きのまま、このターンからやり直します(別の窓が開きます。本物のセーブには影響しません)", "Replay from this turn with the same draws and enemy moves, using ReplaySpire.\nOpens another game window; your real save is not touched.");
             }
             drill.Pressed += () =>
             {
                 if (Tape() is not { } f) return;
-                if (ReplayLink.Practice(f, Math.Max(1, shown)) is { } bad) { drill.Text = "始められませんでした"; drill.TooltipText = bad; }
+                if (ReplayLink.Practice(f, Math.Max(1, shown)) is { } bad) { drill.Text = T("始められませんでした", "Could not start"); drill.TooltipText = bad; }
             };
 
             void Slide(int k)
@@ -919,7 +946,7 @@ namespace CoachTest
                 }
                 Label title = Say(S(P(e, "head")), "#ffffff", 28);
                 easy.AddChild(title);
-                Label under = Say((File.Exists(Path.Combine(run.Dir, "engine.jsonl")) ? "【AIが全ターンを打ち直して調べています。数分後に開き直すと、くわしい答えに変わります】\n" : "") + S(P(e, "sub")) + (Points().Count > 0 ? "　分岐点は下の①〜(グラフの番号と同じ)。" : ""), "#b9c2d3", 16);
+                Label under = Say((File.Exists(Path.Combine(run.Dir, "engine.jsonl")) ? T("【AIが全ターンを打ち直して調べています。数分後に開き直すと、くわしい答えに変わります】\n", "[The AI is still replaying every turn. Reopen this in a few minutes for better answers.]\n") : "") + S(P(e, "sub")) + (Points().Count > 0 ? T("　分岐点は下の①〜(グラフの番号と同じ)。", "  Turning points are numbered below, as on the graph.") : ""), "#b9c2d3", 16);
                 easy.AddChild(under);
                 List<JsonElement> points = Points();
                 HBoxContainer row = new();
@@ -933,11 +960,11 @@ namespace CoachTest
                     VBoxContainer v = Panel(row, d < 0 ? "#d04848" : "#2f9e5f");
                     HBoxContainer top = new();
                     v.AddChild(top);
-                    Label no = Word($"{"①②③④"[Math.Min(i, 3)]} {n}階", "#ffffff");
+                    Label no = Word($"{"①②③④"[Math.Min(i, 3)]} {T($"{n}階", $"Floor {n}")}", "#ffffff");
                     no.AddThemeFontSizeOverride("font_size", 20);
                     no.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
                     top.AddChild(no);
-                    Label big = Word($"{((N(P(p, "at")) ?? n) != n ? $"{S(P(p, "at"))}階で" : "")}勝率 {Sign(d)}", d < 0 ? Bad : Good);
+                    Label big = Word(T($"{((N(P(p, "at")) ?? n) != n ? $"{S(P(p, "at"))}階で" : "")}勝率 {Sign(d)}", $"{((N(P(p, "at")) ?? n) != n ? $"F{S(P(p, "at"))}: " : "")}win rate {Sign(d)}"), d < 0 ? Bad : Good);
                     big.AddThemeFontSizeOverride("font_size", 20);
                     top.AddChild(big);
                     HBoxContainer what = new();
@@ -945,12 +972,12 @@ namespace CoachTest
                     string kind = S(P(p, "kind")), card = S(P(p, "card"));
                     Texture2D? art = card != "" ? CardArt(IdOf(card), Ch()) : null;
                     if (art != null) what.AddChild(Pic(art, 62, 46, Effect(card, "card", IdOf(card))));
-                    else if ((kind == "shop" ? Tex("res://images/ui/run_history/shop.png") : Place(run.F[n - 1])) is { } icon) what.AddChild(Pic(icon, 40, 40, S(P(p, "room"))));
+                    else if ((kind == "shop" ? Tex("res://images/ui/run_history/shop.png") : Place(run.F[n - 1])) is { } icon) what.AddChild(Pic(icon, 40, 40, Rm(S(P(p, "room")))));
                     what.AddChild(Say(S(P(p, "did")), "#ffffff", 17));
-                    if (S(P(p, "ai")) != "") v.AddChild(Say("AIなら: " + S(P(p, "ai")), "#8fb8ff", 16));
+                    if (S(P(p, "ai")) != "") v.AddChild(Say(T("AIなら: ", "AI: ") + S(P(p, "ai")), "#8fb8ff", 16));
                     v.AddChild(Say(S(P(p, "why")), "#b9c2d3", 15));
                     v.AddChild(new Control { SizeFlagsVertical = Control.SizeFlags.ExpandFill });
-                    v.AddChild(Btn("この場面を見る", () => Pick(n - 1, t)));
+                    v.AddChild(Btn(T("この場面を見る", "Show this moment"), () => Pick(n - 1, t)));
                 }
                 HBoxContainer foot = new();
                 foot.AddThemeConstantOverride("separation", 10);
@@ -959,43 +986,43 @@ namespace CoachTest
                 if (split.Count > 0)                                      // 戦闘の外で、AIがほぼ迷わず別の物を選んでいた所
                 {
                     VBoxContainer v = Panel(easy, "#5b8def");
-                    v.AddChild(Say($"AIならこう選んだ({S(P(e, "many"))}か所{((N(P(e, "many")) ?? 0) > split.Count ? $"のうち{split.Count}か所" : "")}。どちらが正しいかは、AIの見立て)", "#8fb8ff", 17));
+                    v.AddChild(Say(T($"AIならこう選んだ({S(P(e, "many"))}か所{((N(P(e, "many")) ?? 0) > split.Count ? $"のうち{split.Count}か所" : "")}。どちらが正しいかは、AIの見立て)", $"What the AI would have picked ({((N(P(e, "many")) ?? 0) > split.Count ? $"{split.Count} of " : "")}{S(P(e, "many"))}; this is only the AI's opinion)"), "#8fb8ff", 17));
                     GridContainer two = new() { Columns = 2 };
                     two.AddThemeConstantOverride("h_separation", 24);
                     v.AddChild(two);
                     foreach (JsonElement x in split)
                     {
                         int n = x[0].GetInt32();
-                        HBoxContainer one = new() { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, TooltipText = $"AIがこれを選ぶ割合 {Pct(N(x[4]))}。押すと、その階を見る", MouseFilter = Control.MouseFilterEnum.Stop, MouseDefaultCursorShape = Control.CursorShape.PointingHand };
+                        HBoxContainer one = new() { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, TooltipText = T($"AIがこれを選ぶ割合 {Pct(N(x[4]))}。押すと、その階を見る", $"The AI picks this {Pct(N(x[4]))} of the time. Click to see that floor."), MouseFilter = Control.MouseFilterEnum.Stop, MouseDefaultCursorShape = Control.CursorShape.PointingHand };
                         one.GuiInput += q => { if (q is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) Pick(n - 1); };
                         two.AddChild(one);
-                        one.AddChild(Word($"{n}階 {S(x[1])}", Dim, 120));
+                        one.AddChild(Word($"{Fl(n.ToString())} {S(x[1])}", Dim, _en ? 150 : 120));
                         one.AddChild(Word(S(x[2]), "#e6ebf5"));
-                        one.AddChild(Word("→ AIは " + S(x[3]), "#8fb8ff"));
+                        one.AddChild(Word(T("→ AIは ", "→ AI: ") + S(x[3]), "#8fb8ff"));
                     }
                 }
                 List<JsonElement> tips = L(P(e, "tips")), cards = L(P(e, "cards")), good = L(P(e, "good"));
                 if (tips.Count > 0)
                 {
                     VBoxContainer v = Panel(foot, "#5b8def");
-                    v.AddChild(Say(B(P(run.D, "win")) ? "気をつけること" : "次に試すこと", "#8fb8ff", 17));
-                    foreach (JsonElement x in tips) v.AddChild(Say("・" + S(x), "#e6ebf5", 16));
+                    v.AddChild(Say(B(P(run.D, "win")) ? T("気をつけること", "Watch out for") : T("次に試すこと", "Try next run"), "#8fb8ff", 17));
+                    foreach (JsonElement x in tips) v.AddChild(Say(T("・", "- ") + S(x), "#e6ebf5", 16));
                 }
                 if (cards.Count > 0 || good.Count > 0)
                 {
                     VBoxContainer v = Panel(foot, "#c9a94e");
-                    v.AddChild(Say("良かった所", Card, 17));
-                    foreach (JsonElement x in good) v.AddChild(Say($"・{S(P(x, "n"))}階の「{S(P(x, "what"))}」(勝率 {Sign(N(P(x, "d")) ?? 0)})", "#e6ebf5", 16));
+                    v.AddChild(Say(T("良かった所", "What went well"), Card, 17));
+                    foreach (JsonElement x in good) v.AddChild(Say(T($"・{S(P(x, "n"))}階の「{S(P(x, "what"))}」(勝率 {Sign(N(P(x, "d")) ?? 0)})", $"- F{S(P(x, "n"))}: {S(P(x, "what"))} (win rate {Sign(N(P(x, "d")) ?? 0)})"), "#e6ebf5", 16));
                     double all = N(P(e, "turns")) ?? 0, bad = N(P(e, "bad")) ?? 0;
-                    if (all > 0) v.AddChild(Say($"・戦闘 {all}ターンのうち {all - bad}ターンは、AIと大きな差のない手", "#e6ebf5", 16));
+                    if (all > 0) v.AddChild(Say(T($"・戦闘 {all}ターンのうち {all - bad}ターンは、AIと大きな差のない手", $"- {all - bad} of {all} combat turns were close to the AI's play"), "#e6ebf5", 16));
                     if (cards.Count > 0)
                     {
                         HFlowContainer c = new();
                         v.AddChild(c);
-                        c.AddChild(Word("支えた札", Dim));
+                        c.AddChild(Word(T("支えた札", "Key cards"), Dim));
                         foreach (JsonElement x in cards)
                         {
-                            if (CardArt(IdOf(S(x[0])), Ch()) is { } a) c.AddChild(Pic(a, 46, 34, Effect($"{S(x[0])}: 無いと勝率が{S(x[1])}下がる", "card", IdOf(S(x[0])))));
+                            if (CardArt(IdOf(S(x[0])), Ch()) is { } a) c.AddChild(Pic(a, 46, 34, Effect(T($"{S(x[0])}: 無いと勝率が{S(x[1])}下がる", $"{S(x[0])}: win rate -{S(x[1])} without it"), "card", IdOf(S(x[0])))));
                             c.AddChild(Word($"{S(x[0])}　", Card));
                         }
                     }
@@ -1004,7 +1031,7 @@ namespace CoachTest
                 JsonElement k = P(run.F.LastOrDefault(f => P(f, "kit").ValueKind == JsonValueKind.Object), "kit");
                 if (k.ValueKind != JsonValueKind.Object) return;
                 VBoxContainer d2 = Panel(easy, "#46536b");
-                d2.AddChild(Say($"デッキ {S(P(k, "n"))}枚", "#b9c2d3", 16));
+                d2.AddChild(Say(T($"デッキ {S(P(k, "n"))}枚", $"Deck ({S(P(k, "n"))} cards)"), "#b9c2d3", 16));
                 GridContainer grid = new() { Columns = 7 };
                 grid.AddThemeConstantOverride("v_separation", 3);
                 d2.AddChild(grid);
@@ -1039,10 +1066,10 @@ namespace CoachTest
                 {
                     JsonElement f = Floor();
                     double? w = N(P(f, "win")), before = sel > 0 ? N(P(run!.F[sel - 1], "win")) : null;
-                    name.Text = $"[b]{S(P(f, "n"))}階　{S(P(f, "room"))}　{Esc(S(P(f, "foe")))}[/b]　HP {S(P(f, "hp0"))}→{S(P(f, "hp"))}/{S(P(f, "max"))}　評価 {(before != null ? Pct(before) + "→" : "")}{Pct(w)}{(before != null && w != null ? "　" + Pt(w.Value - before.Value) : "")}";
+                    name.Text = $"[b]{T(S(P(f, "n")) + "階", "Floor " + S(P(f, "n")))}　{Rm(S(P(f, "room")))}　{Esc(S(P(f, "foe")))}[/b]　HP {S(P(f, "hp0"))}→{S(P(f, "hp"))}/{S(P(f, "max"))}　{T("評価", "Win rate")} {(before != null ? Pct(before) + "→" : "")}{Pct(w)}{(before != null && w != null ? "　" + Pt(w.Value - before.Value) : "")}";
                     Fill();
                 }
-                else text.Text = run == null ? "まだ記録がありません。1ラン遊ぶと、ここに並びます。" : Summary(run);
+                else text.Text = run == null ? T("まだ記録がありません。1ラン遊ぶと、ここに並びます。", "No runs yet. Finish a run and it will show up here.") : Summary(run);
                 Kit();
                 bool war = one && beats.Count > 0;
                 drill.Visible = false;
@@ -1082,21 +1109,21 @@ namespace CoachTest
                 floors.Clear();
                 face.Texture = run != null ? Face(run.Ch) : null;
                 face.Visible = face.Texture != null;
-                head.Text = run == null ? "ふり返り" : HeadOf(run);
-                head.TooltipText = run == null ? "" : "種 " + S(P(run.D, "seed"));
+                head.Text = run == null ? T("ふり返り", "Run Review") : HeadOf(run);
+                head.TooltipText = run == null ? "" : T("種 ", "Seed ") + S(P(run.D, "seed"));
                 head.MouseFilter = Control.MouseFilterEnum.Stop;
                 if (run != null)
                 {
-                    floors.AddItem("まとめ");
+                    floors.AddItem(T("まとめ", "Summary"));
                     double? before = null;
                     foreach (JsonElement f in run.F)
                     {
                         double? w = N(P(f, "win"));
                         double d = before != null && w != null ? Math.Round((w.Value - before.Value) * 100) : 0;
                         int bad = L(P(f, "turns")).Count(Differs);
-                        floors.AddItem($"{S(P(f, "n")),2}階　{Pct(w)}　{(before != null ? Sign(d) : "　"),-3}　{(S(P(f, "foe")) != "" ? S(P(f, "foe")) : S(P(f, "room")))}", Place(f));
+                        floors.AddItem($"{(_en ? $"F{S(P(f, "n"))}" : $"{S(P(f, "n")),2}階")}　{Pct(w)}　{(before != null ? Sign(d) : "　"),-3}　{(S(P(f, "foe")) != "" ? S(P(f, "foe")) : Rm(S(P(f, "room"))))}", Place(f));
                         int k = floors.ItemCount - 1;
-                        floors.SetItemTooltip(k, $"{S(P(f, "room"))} {S(P(f, "foe"))}\nHP {S(P(f, "hp0"))}→{S(P(f, "hp"))}{(bad > 0 ? $"\nAIと違う手 {bad}ターン" : "")}");
+                        floors.SetItemTooltip(k, $"{Rm(S(P(f, "room")))} {S(P(f, "foe"))}\nHP {S(P(f, "hp0"))}→{S(P(f, "hp"))}{(bad > 0 ? T($"\nAIと違う手 {bad}ターン", $"\nTurns that differ from the AI: {bad}") : "")}");
                         floors.SetItemCustomFgColor(k, d <= -5 ? new Color(Bad) : d >= 5 ? new Color(Good) : new Color("#cfd6e4"));
                         before = w ?? before;
                     }
@@ -1122,7 +1149,7 @@ namespace CoachTest
                         filter.AddChild(b);
                         return b;
                     }
-                    Tab(null, "全部");
+                    Tab(null, T("全部", "All"));
                     foreach (string c in chars)
                     {
                         string label = S(P(every.First(r => r.Ch == c).D, "ch"));
@@ -1143,7 +1170,7 @@ namespace CoachTest
                 {
                     string[] a = r.Title.Split('\n');
                     runs.AddItem(r.Name != "" ? r.Name : $"{a[0].Split(' ')[0]} {(Face(r.Ch) is null ? S(P(r.D, "ch")) + " " : "")}{a[1]}", Face(r.Ch));
-                    runs.SetItemTooltip(runs.ItemCount - 1, $"{(r.Name != "" ? r.Name + "\n" : "")}{a[0]} {S(P(r.D, "ch"))} {a[1]}\n右クリックで、名前を変える・消す");
+                    runs.SetItemTooltip(runs.ItemCount - 1, $"{(r.Name != "" ? r.Name + "\n" : "")}{a[0]} {S(P(r.D, "ch"))} {a[1]}\n{T("右クリックで、名前を変える・消す", "Right-click to rename or remove")}");
                 }
                 if (all.Count > 0) runs.Select(Math.Max(0, keep == null ? 0 : all.IndexOf(keep)));
                 if (keep != null) head.Text = HeadOf(keep);
@@ -1155,7 +1182,7 @@ namespace CoachTest
             void Drop()
             {
                 if (run is not { } gone) return;
-                ConfirmationDialog ask = new() { Title = "ランを消す", Theme = Look(), Exclusive = false, DialogText = $"{gone.Title.Replace("\n", " ")}\nこのふり返りを一覧から消します。\n記録は「_消したラン」フォルダに残るので、あとで戻せます。\n(ゲームのセーブと対戦履歴には触りません)", OkButtonText = "消す", CancelButtonText = "やめる" };
+                ConfirmationDialog ask = new() { Title = T("ランを消す", "Remove run"), Theme = Look(), Exclusive = false, DialogText = gone.Title.Replace("\n", " ") + "\n" + T("このふり返りを一覧から消します。\n記録は「_消したラン」フォルダに残るので、あとで戻せます。\n(ゲームのセーブと対戦履歴には触りません)", "Remove this review from the list?\nThe files are kept in the \"_消したラン\" (removed) folder, so you can bring it back.\n(Your saves and run history are not touched.)"), OkButtonText = T("消す", "Remove"), CancelButtonText = T("やめる", "Cancel") };
                 win.AddChild(ask);
                 ask.Canceled += ask.QueueFree;
                 ask.Confirmed += () =>
@@ -1169,7 +1196,7 @@ namespace CoachTest
                         Directory.Move(gone.Dir, to);
                         Refresh();
                     }
-                    catch (Exception e) { text.Text = "消せませんでした: " + Esc(e.Message); easyBox.Visible = false; (text.Visible, line.Visible, kitBox.Visible, slide.Visible, table.Visible, boardBox.Visible) = (true, false, false, false, false, false); }
+                    catch (Exception e) { text.Text = T("消せませんでした: ", "Could not remove it: ") + Esc(e.Message); easyBox.Visible = false; (text.Visible, line.Visible, kitBox.Visible, slide.Visible, table.Visible, boardBox.Visible) = (true, false, false, false, false, false); }
                 };
                 ask.PopupCentered();
             }
@@ -1178,10 +1205,10 @@ namespace CoachTest
             void Rename()
             {
                 if (run is not { } r) return;
-                ConfirmationDialog ask = new() { Title = "名前を変える", Theme = Look(), Exclusive = false, OkButtonText = "決定", CancelButtonText = "やめる", MinSize = new Vector2I(460, 0) };
+                ConfirmationDialog ask = new() { Title = T("名前を変える", "Rename"), Theme = Look(), Exclusive = false, OkButtonText = T("決定", "OK"), CancelButtonText = T("やめる", "Cancel"), MinSize = new Vector2I(460, 0) };
                 VBoxContainer v = new();
                 ask.AddChild(v);
-                v.AddChild(Word("空にすると、元の名前に戻ります。", Dim));
+                v.AddChild(Word(T("空にすると、元の名前に戻ります。", "Leave it empty to go back to the default name."), Dim));
                 LineEdit box2 = new() { Text = r.Name, PlaceholderText = r.Title.Replace("\n", " "), MaxLength = 24 };
                 v.AddChild(box2);
                 win.AddChild(ask);
@@ -1198,8 +1225,8 @@ namespace CoachTest
                 box2.GrabFocus();
             }
             PopupMenu menu2 = new() { Theme = Look() };
-            menu2.AddItem("名前を変える", 0);
-            menu2.AddItem("このランを消す", 1);
+            menu2.AddItem(T("名前を変える", "Rename"), 0);
+            menu2.AddItem(T("このランを消す", "Remove this run"), 1);
             menu2.IdPressed += id => { if (id == 0) Rename(); else Drop(); };
             win.AddChild(menu2);
             runs.ItemClicked += (i, at, b) =>
@@ -1240,7 +1267,7 @@ namespace CoachTest
                     double d = i > 0 ? (N(P(run.F[i], "win")) ?? 0) - (N(P(run.F[i - 1], "win")) ?? 0) : 0;
                     if (i == sel) chart.DrawCircle(pts[i], 8, Colors.White);
                     chart.DrawCircle(pts[i], i == sel ? 6 : 4.5f, d <= -.05 ? new Color(Bad) : d >= .05 ? new Color(Good) : new Color("#5b9bef"));
-                    if (i % step == 0) chart.DrawString(font, new Vector2(pts[i].X - 12, chart.Size.Y - 6), $"{i + 1}階", HorizontalAlignment.Left, -1, 13, new Color(Dim));
+                    if (i % step == 0) chart.DrawString(font, new Vector2(pts[i].X - 12, chart.Size.Y - 6), T($"{i + 1}階", $"F{i + 1}"), HorizontalAlignment.Left, -1, 13, new Color(Dim));
                     if (Math.Abs(d) >= .08) chart.DrawString(font, pts[i] + (d < 0 ? new Vector2(-14, pts[i].Y > t + h - 16 ? -10 : 20) : new Vector2(-14, -10)), Sign(Math.Round(d * 100)), HorizontalAlignment.Left, -1, 14, new Color(d < 0 ? Bad : Good));
                 }
             };
@@ -1265,7 +1292,7 @@ namespace CoachTest
             chart.GuiInput += e =>
             {
                 if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } b && Near(b.Position.X) is >= 0 and int i) Pick(i);
-                else if (e is InputEventMouseMotion m && Near(m.Position.X) is >= 0 and int k) { JsonElement f = run!.F[k]; chart.TooltipText = $"{S(P(f, "n"))}階 {S(P(f, "room"))} {S(P(f, "foe"))}\n評価 {Pct(N(P(f, "win")))}　HP {S(P(f, "hp0"))}→{S(P(f, "hp"))}"; }
+                else if (e is InputEventMouseMotion m && Near(m.Position.X) is >= 0 and int k) { JsonElement f = run!.F[k]; chart.TooltipText = $"{Fl(S(P(f, "n")))} {Rm(S(P(f, "room")))} {S(P(f, "foe"))}\n{T("評価", "Win rate")} {Pct(N(P(f, "win")))}　HP {S(P(f, "hp0"))}→{S(P(f, "hp"))}"; }
             };
             chart.Resized += chart.QueueRedraw;
 
@@ -1288,7 +1315,7 @@ namespace CoachTest
                         int n = beats.Skip(i).TakeWhile(q => q.T == b.T).Count();
                         bool on = now >= 0 && now < beats.Count && beats[now].T == b.T;
                         fight.DrawRect(new Rect2(x - 4, 0, n * Cell + 8, fight.Size.Y), new Color(on ? "#222c40" : "#1a1e27"));
-                        fight.DrawString(font, new Vector2(x, fight.Size.Y - 5), $"ターン{b.T}", HorizontalAlignment.Left, -1, 13, new Color(on ? "#ffffff" : Dim));
+                        fight.DrawString(font, new Vector2(x, fight.Size.Y - 5), T($"ターン{b.T}", $"Turn {b.T}"), HorizontalAlignment.Left, -1, 13, new Color(on ? "#ffffff" : Dim));
                     }
                     double? v = byHp.ButtonPressed ? b.H / max : b.W;
                     string say = v is not { } y ? "–" : byHp.ButtonPressed ? b.H.ToString()! : y > 0 && y < .005 ? "<1" : Math.Round(y * 100).ToString();
@@ -1307,7 +1334,7 @@ namespace CoachTest
                         float k = Math.Min((Cell - 8) / Math.Max(1, a.X), (Pic - 4) / Math.Max(1, a.Y));
                         fight.DrawTextureRect(art, new Rect2(x + (Cell - a.X * k) / 2, floor + 3, a.X * k, a.Y * k), false);
                     }
-                    else fight.DrawString(font, new Vector2(x + 2, floor + 21), end ? "敵の番" : new string(S(P(b.R, "p")).Split(" → ")[0].Take(4).ToArray()), HorizontalAlignment.Center, Cell - 4, 12, new Color(end || fin ? Dim : Card));
+                    else fight.DrawString(font, new Vector2(x + 2, floor + 21), end ? T("敵の番", "Enemy") : new string(S(P(b.R, "p")).Split(" → ")[0].Take(_en ? 8 : 4).ToArray()), HorizontalAlignment.Center, Cell - 4, 12, new Color(end || fin ? Dim : Card));
                     string mk = b.Calm ? "" : S(P(b.R, "mk"));
                     if (mk != "") fight.DrawCircle(new Vector2(x + Cell - 7, 8), 4, new Color(mk == "good" ? Good : Bad));
                 }
@@ -1329,7 +1356,7 @@ namespace CoachTest
                     int k = Hit(m.Position.X);
                     if (k < 0) { fight.TooltipText = ""; return; }
                     Beat x = beats[k];
-                    fight.TooltipText = $"ターン{x.T}　{(B(P(x.R, "end")) ? "敵の番" : S(P(x.R, "p")))}\n打った後の評価 {Pct(x.W)}{(x.D is { } d && Math.Round(d * 100) != 0 ? $"({Sign(Math.Round(d * 100))})" : "")}\n戦闘後HPの見込み {(x.H?.ToString() ?? "–")}{(S(P(x.R, "ai")) + S(P(x.R, "alt")) != "" ? $"\nAIなら {(B(P(x.R, "late")) ? "先に " : "")}{(S(P(x.R, "ai")) != "" ? S(P(x.R, "ai")) : S(P(x.R, "alt")))}" : B(P(x.R, "same")) ? "\nAIも同じ手" : "")}";
+                    fight.TooltipText = $"{T("ターン", "Turn ")}{x.T}　{(B(P(x.R, "end")) ? T("敵の番", "Enemy turn") : S(P(x.R, "p")))}\n{T("打った後の評価", "Win rate after it")} {Pct(x.W)}{(x.D is { } d && Math.Round(d * 100) != 0 ? $"({Sign(Math.Round(d * 100))})" : "")}\n{T("戦闘後HPの見込み", "Expected HP after the fight")} {(x.H?.ToString() ?? "–")}{(S(P(x.R, "ai")) + S(P(x.R, "alt")) != "" ? $"\n{T("AIなら ", "AI: ")}{(B(P(x.R, "late")) ? T("先に ", "first ") : "")}{(S(P(x.R, "ai")) != "" ? S(P(x.R, "ai")) : S(P(x.R, "alt")))}" : B(P(x.R, "same")) ? T("\nAIも同じ手", "\nSame as the AI") : "")}";
                 }
             };
             fight.Resized += fight.QueueRedraw;
@@ -1375,18 +1402,18 @@ namespace CoachTest
             StringBuilder o = new();
             string note = Path.Combine(run.Dir, "coach.txt"), auto = S(P(run.D, "auto")), rule = $"\n\n[color={Dim}]{new string('─', 40)}[/color]\n\n";
             if (File.Exists(note)) o.Append(Marks(File.ReadAllText(note))).Append(rule);
-            if (auto != "") o.Append($"[color={Dim}]記録の数字だけで、自動で作った文章[/color]\n\n").Append(Marks(auto)).Append(rule);
+            if (auto != "") o.Append($"[color={Dim}]{T("記録の数字だけで、自動で作った文章", "Written automatically from the recorded numbers only")}[/color]\n\n").Append(Marks(auto)).Append(rule);
             List<(double D, int F, int T, string What)> steps = new(), hits = new();
             for (int i = 0; i < run.F.Count; i++)
             {
                 foreach (JsonElement s in L(P(run.F[i], "steps")))
                 {
                     double d = (N(s[2]) ?? 0) - (N(s[1]) ?? 0);
-                    if (Math.Abs(d) >= .03 && !S(s[0]).Contains("着いた")) steps.Add((d, i, 0, Esc(S(s[0])) + (B(s[3]) ? $" [color={Dim}](AIなら {Esc(S(s[4]))})[/color]" : "")));
+                    if (Math.Abs(d) >= .03 && !S(s[0]).Contains("着いた") && !S(s[0]).StartsWith("Arrived here") && !S(s[0]).StartsWith("Reached and opened")) steps.Add((d, i, 0, Esc(S(s[0])) + (B(s[3]) ? $" [color={Dim}]({T("AIなら ", "AI: ")}{Esc(S(s[4]))})[/color]" : "")));
                 }
                 foreach (JsonElement t in L(P(run.F[i], "turns")))
                     foreach (JsonElement m in L(P(t, "moves")))
-                        if (N(P(P(m, "ej"), "d")) is { } d && Math.Abs(d) >= 1) hits.Add((d, i, P(t, "t").GetInt32(), $"「{Esc(S(P(m, "pick")))}」 [color={Dim}]AIなら「{Esc(S(L(P(m, "ai"))[0][0]))}」[/color]"));
+                        if (N(P(P(m, "ej"), "d")) is { } d && Math.Abs(d) >= 1) hits.Add((d, i, P(t, "t").GetInt32(), T($"「{Esc(S(P(m, "pick")))}」 [color={Dim}]AIなら「{Esc(S(L(P(m, "ai"))[0][0]))}」[/color]", $"{Esc(S(P(m, "pick")))} [color={Dim}]AI: {Esc(S(L(P(m, "ai"))[0][0]))}[/color]")));
             }
             void List(string title, IEnumerable<(double D, int F, int T, string What)> x, bool hp)
             {
@@ -1394,27 +1421,27 @@ namespace CoachTest
                 if (a.Count == 0) return;
                 o.Append($"[b]{title}[/b]\n");
                 foreach ((double d, int f, int t, string what) in a)
-                    o.Append($"　{(hp ? Col(d, "HP " + Sign(Math.Round(d))) : Pt(d))}　[url=f{f}{(t > 0 ? "t" + t : "")}][color=#8fb8ff]{f + 1}階{(t > 0 ? $" {t}ターン目" : "")}[/color][/url]　{what}\n");
+                    o.Append($"　{(hp ? Col(d, "HP " + Sign(Math.Round(d))) : Pt(d))}　[url=f{f}{(t > 0 ? "t" + t : "")}][color=#8fb8ff]{Fl((f + 1).ToString())}{(t > 0 ? T($" {t}ターン目", $" turn {t}") : "")}[/color][/url]　{what}\n");
                 o.Append('\n');
             }
-            List("勝率を上げた選択", steps.Where(x => x.D > 0).OrderByDescending(x => x.D), false);
-            List("勝率を下げた選択", steps.Where(x => x.D < 0).OrderBy(x => x.D), false);
-            List("AIの手より良かった打ち方(戦闘後HPの平均の差)", hits.Where(x => x.D > 0).OrderByDescending(x => x.D), true);
-            List("HPを損した打ち方(戦闘後HPの平均の差)", hits.Where(x => x.D < 0).OrderBy(x => x.D), true);
+            List(T("勝率を上げた選択", "Choices that raised the win rate"), steps.Where(x => x.D > 0).OrderByDescending(x => x.D), false);
+            List(T("勝率を下げた選択", "Choices that lowered the win rate"), steps.Where(x => x.D < 0).OrderBy(x => x.D), false);
+            List(T("AIの手より良かった打ち方(戦闘後HPの平均の差)", "Plays better than the AI's (average HP after the fight)"), hits.Where(x => x.D > 0).OrderByDescending(x => x.D), true);
+            List(T("HPを損した打ち方(戦闘後HPの平均の差)", "Plays that cost HP (average HP after the fight)"), hits.Where(x => x.D < 0).OrderBy(x => x.D), true);
             int k = run.F.FindLastIndex(f => L(P(f, "one")).Count > 0);
             if (k >= 0)
             {
                 List<JsonElement> one = L(P(run.F[k], "one"));
-                string Of(IEnumerable<JsonElement> x, double sign) => !x.Any() ? "なし" : string.Join("　", x.Take(5).Select(c => $"[color={Card}]{Esc(S(c[0]))}[/color] {Pt(sign * Math.Abs(N(c[1]) ?? 0))}"));
-                o.Append($"[b]デッキの中で効いている札({k + 1}階の後。その1枚が無かったら勝率がどれだけ変わるか)[/b]\n　支えている: {Of(one.Where(c => N(c[1]) <= -.03), 1)}\n　足を引っぱっている: {Of(one.Where(c => N(c[1]) >= .03).Reverse(), -1)}\n\n");
+                string Of(IEnumerable<JsonElement> x, double sign) => !x.Any() ? T("なし", "none") : string.Join("　", x.Take(5).Select(c => $"[color={Card}]{Esc(S(c[0]))}[/color] {Pt(sign * Math.Abs(N(c[1]) ?? 0))}"));
+                o.Append($"[b]{T($"デッキの中で効いている札({k + 1}階の後。その1枚が無かったら勝率がどれだけ変わるか)", $"Key cards in the deck (after F{k + 1}; how the win rate changes without that one card)")}[/b]\n　{T("支えている", "Helping")}: {Of(one.Where(c => N(c[1]) <= -.03), 1)}\n　{T("足を引っぱっている", "Hurting")}: {Of(one.Where(c => N(c[1]) >= .03).Reverse(), -1)}\n\n");
             }
-            o.Append($"[color={Dim}]勝率は「ここから先をAIが打ったら、最後までクリアできる見込み」。使っているAI: jkomiyama/sts2_coaching(MIT)。いつも正しいわけではありません。[/color]");
+            o.Append($"[color={Dim}]{T("勝率は「ここから先をAIが打ったら、最後までクリアできる見込み」。使っているAI: jkomiyama/sts2_coaching(MIT)。いつも正しいわけではありません。", "The win rate is the chance that the AI would win the run if it played on from there. AI: jkomiyama/sts2_coaching (MIT). It is not always right.")}[/color]");
             return o.ToString();
         }
 
-        private static readonly Dictionary<string, string> Moves = new() { ["Defend"] = "防御", ["Buff"] = "強化", ["Debuff"] = "弱体", ["DebuffStrong"] = "強い弱体", ["StatusCard"] = "状態異常の札", ["Summon"] = "仲間を呼ぶ", ["Stun"] = "動けない", ["Sleep"] = "眠り", ["Escape"] = "逃走", ["Heal"] = "回復" };
+        private static readonly Dictionary<string, (string Ja, string En)> Moves = new() { ["Defend"] = ("防御", "Block"), ["Buff"] = ("強化", "Buff"), ["Debuff"] = ("弱体", "Debuff"), ["DebuffStrong"] = ("強い弱体", "Strong debuff"), ["StatusCard"] = ("状態異常の札", "Status cards"), ["Summon"] = ("仲間を呼ぶ", "Summon"), ["Stun"] = ("動けない", "Stunned"), ["Sleep"] = ("眠り", "Asleep"), ["Escape"] = ("逃走", "Escape"), ["Heal"] = ("回復", "Heal") };
 
-        private static string Next(JsonElement a) => string.Join("＋", L(a).Select(x => S(P(x, "type")) == "Attack" ? $"攻撃 {S(P(x, "damage"))}{(N(P(x, "hits")) > 1 ? "×" + S(P(x, "hits")) : "")}" : Moves.GetValueOrDefault(S(P(x, "type")), "?")));
+        private static string Next(JsonElement a) => string.Join(T("＋", " + "), L(a).Select(x => S(P(x, "type")) == "Attack" ? $"{T("攻撃", "Attack")} {S(P(x, "damage"))}{(N(P(x, "hits")) > 1 ? "×" + S(P(x, "hits")) : "")}" : Moves.TryGetValue(S(P(x, "type")), out var mv) ? T(mv.Ja, mv.En) : "?"));
 
     }
 }

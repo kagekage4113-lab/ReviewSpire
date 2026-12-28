@@ -1,10 +1,13 @@
 # -*- coding: utf-8 -*-
-"""なぞり直した記録(out_replay/<番号>/replay.jsonl)から、勝率の折れ線とターンごとの盤面を見る画面 view.html を作る 2026-12-26
+"""なぞり直した記録(out_replay/<番号>/replay.jsonl)から、勝率の折れ線とターンごとの盤面を見る画面のデータ view.json を作る 2026-12-26
   python view_replay.py <out_replay/番号 のフォルダ>
 - 数字は全部AIが出した物。文章は、数字と記録から決まった形で組み立てる(感想は書かない)"""
-import json, pathlib, re, sys
+import json, os, pathlib, re, sys
+import lang
+from lang import E, FX
 HERE = pathlib.Path(__file__).resolve().parent
 CH = {"IRONCLAD": "アイアンクラッド", "SILENT": "サイレント", "DEFECT": "ディフェクト", "REGENT": "リージェント", "NECROBINDER": "ネクロバインダー", "FOOL": "フール"}
+CHE = {"IRONCLAD": "Ironclad", "SILENT": "Silent", "DEFECT": "Defect", "REGENT": "Regent", "NECROBINDER": "Necrobinder"}
 ROOM = {"monster": "敵", "elite": "エリート", "boss": "ボス", "shop": "店", "event": "イベント", "treasure": "宝箱", "rest_site": "休憩所"}
 KIND = {"Map": "道", "Event": "イベント", "Shop": "店", "Rest": "休憩所", "Treasure": "宝箱", "Reward": "報酬", "CardReward": "カード報酬", "CardSelect": "札を選ぶ", "Combat": "戦闘"}
 short = lambda s: (s or "").split(".")[-1]
@@ -152,6 +155,9 @@ def steps(X, before):
 
 def data(d):
     d = pathlib.Path(d); R = lines(d / "replay.jsonl"); run = json.loads((d / "src" / "run.json").read_text(encoding="utf-8")); H = [m for a in run["map_point_history"] for m in a]
+    home = d.resolve().parent.parent; lang.use(lang.current(home)); NM = {}; AT = {}                  # 記録の言語 → 画面の言語。AT = 階ごとの記録の言語
+    for i, r in enumerate(R):
+        a = r.get("lang") or "jpn"; NM[a] = NM.get(a) or lang.Names(home, a, lang.LANG); R[i] = NM[a].record(r); AT[r["floor"]] = NM[a]
     F = []; PILE = piles(d); IDS, POW = {}, {}                                               # 札・効果の名前 → 番号(ゲームの画像を出すため)
     for r in R:
         if r["kind"] != "deck":
@@ -182,11 +188,12 @@ def data(d):
     ENG = retry(d)
     for f in F:
         for t in f["turns"]:
-            t["pile"] = PILE.get((f["n"], t["t"]))
+            q = PILE.get((f["n"], t["t"])); n = AT.get(f["n"]); t["pile"] = [sorted([[n(c[0]), *c[1:]] for c in p], key=lambda c: (KEEP.get(c[3], 5), c[0], c[1])) for p in q] if q and n and n.d else q
         for t in f["table"]:
             t["eng"] = e = ENG.get((f["n"], t["t"]))
             if e:
                 import lines as again
+                e["line"] = [AT[f["n"]].line(w) for w in e["line"]] if f["n"] in AT else e["line"]
                 e["v"] = again.verdict(e.pop("x"), " ".join(r["p"] for r in t["rows"]))
     for i, f in enumerate(F):
         if f["win"] is None:
@@ -210,12 +217,41 @@ def data(d):
             a["moves"] = [x["pick"] for x in X if x["kind"] == k and x["ask"]][:6]
     c = run["players"][0]; cards = [short(x["id"]) for x in c.get("deck") or []]
     names = next((r["state"]["run"]["relics"] for r in reversed(R) if r["kind"] != "deck" and (r["state"].get("run") or {}).get("relics")), []); rel = [[short(x["id"]), x.get("floor_added_to_deck") or 1] for x in c.get("relics") or []]
-    D = dict(maps=maps(d, R, run), cid=short(c["character"]), pow=POW, relics=[[a, names[k] if len(names) == len(rel) else a, n] for k, (a, n) in enumerate(rel)], ch=CH.get(short(c["character"]), short(c["character"])), asc=run["ascension"], dread=run["game_mode"].lower() == "dread", seed=run["seed"], win=run["win"], open=bool(run.get("unfinished")), floors=F, iff=IF, al=AL, has_hp=any(m["hp"] is not None for f in F for m in f["moves"]), n=len(cards))
+    D = dict(maps=maps(d, R, run), cid=short(c["character"]), pow=POW, relics=[[a, names[k] if len(names) == len(rel) else a, n] for k, (a, n) in enumerate(rel)], ch=(CHE if lang.EN else CH).get(short(c["character"]), short(c["character"]).title()), asc=run["ascension"], dread=run["game_mode"].lower() == "dread", seed=run["seed"], win=run["win"], open=bool(run.get("unfinished")), floors=F, iff=IF, al=AL, has_hp=any(m["hp"] is not None for f in F for m in f["moves"]), n=len(cards))
     try:
         import reasons
         reasons.notes(D, R)
     except Exception as e:                                                  # 文章が作れなくても、画面は出す
         D["auto"] = ""; print("自動の文章は作れませんでした:", repr(e))
+    return say(D)
+
+
+def say(D):
+    """手の言葉を、画面の言語にする(日本語なら何もしない)。階の種類(room)は、ビューアが絵と言葉に使うので日本語のまま"""
+    for f in D["floors"]:                                                   # nm = 札・ポーションの名前だけ(絵を探すため)
+        for t in f["table"]:
+            for q in t["rows"]:
+                q["nm"] = re.sub(r"(を使う|を捨てる)$", "", same(q["p"]).split(" → ")[0])
+    D["lang"] = lang.LANG
+    if not lang.EN:
+        return D
+    D["al"] = {}
+    for f in D["floors"]:
+        f["foe"] = f["foe"].replace("・", ", ")
+        for m in [*f["moves"], *[m for t in f["turns"] for m in t["moves"]]]:
+            m.pop("kj", None); m["pick"] = E(m["pick"]); m["ai"] = [[E(a), p] for a, p in m["ai"]]; m["fx"] = [[a, FX(b)] for a, b in m.get("fx") or []]
+        for q in f["steps"]:
+            q[0], q[4], q[6] = E(q[0]), E(q[4]), [[E(a), p, me] for a, p, me in q[6]]
+        for a in f["alt"]:
+            for c in a:
+                c[0] = E(c[0])
+        for b in f["bars"]:
+            b[3] = E(b[3])
+        for t in f["table"]:
+            for q in t["rows"]:
+                q.update(p=E(q["p"]), ai=E(q["ai"]), alt=E(q["alt"]) if q.get("alt") else "", sub=[E(x) for x in q["sub"]], fx=[FX(x) for x in q["fx"]])
+            if t["eng"]:
+                t["eng"]["line"] = [lang.LINE(x) for x in t["eng"]["line"]]
     return D
 
 
@@ -270,11 +306,19 @@ def pack(cards):
 
 def piles(d):
     """細かい盤面(engine.jsonl)があれば、ターンの初めの山札・捨て札・廃棄の中身"""
-    o = {}
+    o = {}; keep = d / "piles.json"; old = d / "view.json"
+    if not (d / "engine.jsonl").exists() and not keep.exists() and old.exists():        # 1.0.x の記録は、作った画面の中にだけ残っている
+        o = {(f["n"], t["t"]): t["pile"] for f in json.loads(old.read_text(encoding="utf-8"))["floors"] for t in f["turns"] if t.get("pile")}
+        keep.write_text(json.dumps([[*k, v] for k, v in o.items()], ensure_ascii=False), encoding="utf-8")
+    elif keep.exists():
+        o = {(a, b): v for a, b, v in json.loads(keep.read_text(encoding="utf-8"))}
+    old = set(o)
     for e in lines(d / "engine.jsonl"):
         k = (e["floor"], e["turn"])
         if k not in o:
             o[k] = [pack([[c["name"] + ("+" if c.get("upgrade_level") and not c["name"].endswith("+") else ""), c["id"], c.get("type", "")] for c in e["state"][p]["cards"]]) for p in ("draw_pile", "discard_pile", "exhaust_pile")]
+    if set(o) != old:                                                       # 盤面の記録(大きい)は後で消すので、ここに残しておく
+        keep.write_text(json.dumps([[*k, v] for k, v in o.items()], ensure_ascii=False), encoding="utf-8")
     return o
 
 
@@ -357,9 +401,8 @@ def judge_marks(M):
 
 
 def build(d):
-    d = pathlib.Path(d); D = light(data(d)); t = (HERE / "view_replay.html").read_text(encoding="utf-8"); p = d / "view.html"
-    (d / "view.tmp").write_text(json.dumps(D, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"); (d / "view.tmp").replace(d / "view.json")   # ゲームのロビーのビューア用
-    p.write_text(t.replace("/*DATA*/null", json.dumps(D, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")), encoding="utf-8"); return p
+    d = pathlib.Path(d); D = light(data(d)); p = d / "view.json"; t = d / f"view.{os.getpid()}.tmp"      # ゲームのロビーのビューア用
+    t.write_text(json.dumps(D, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"); t.replace(p); (d / "lang.txt").write_text(D["lang"], encoding="utf-8"); return p
 
 
 if __name__ == "__main__":

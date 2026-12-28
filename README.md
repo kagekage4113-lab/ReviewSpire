@@ -1,10 +1,10 @@
 # ReviewSpire(レビュースパイア / ふり返りMOD)
 
-**Slay the Spire 2 のランが終わった後に、「なんで負けたのか」「どう打てばよかったのか」を日本語で見せるMODです。**
+> **English: [README_EN.md](README_EN.md)** — After each Slay the Spire 2 run, see why you lost and what the AI would have played. The mod itself is in English and Japanese.
 
-> MOD ID: **Sts2CoachReview**　／　対応: Slay the Spire 2 **v0.115.0**、ソロ、**日本語表示のみ**
->
-> [English summary below](#english)
+**Slay the Spire 2 のランが終わった後に、「なんで負けたのか」「どう打てばよかったのか」を見せるMODです。**
+
+> MOD ID: **Sts2CoachReview**　／　対応: Slay the Spire 2 **v0.115.0**、ソロ、**日本語・英語**(ゲームの表示言語に合わせて切り替わります)
 
 ![かんたん: 負けた理由と分かれ目、AIならどうしたか](docs/easy.png)
 
@@ -41,7 +41,7 @@
 2. ゲームを閉じて `install.bat` をダブルクリックします。**初めての時は約5GBをダウンロードするので、数分〜数十分かかります。** 途中で止まっても、もう一度押せば、終わった所は飛ばして続けます
 3. ふつうにゲームを起動して遊びます(MODを読み込むか聞かれたら許可します)
 
-必要な物: Windows、ゲーム v0.115.0、ゲームのあるドライブの空き 7GB。NVIDIAのGPUがあれば使い、無ければCPUで動きます。
+必要な物: Windows 10 / 11(64bit)、ゲーム v0.115.0、ゲームのあるドライブの空き 7GB。NVIDIAのGPUがあれば使い、無ければCPUで動きます。
 もう AI Coach が入っている人は、それをそのまま使います(ダウンロードはありません)。
 
 外す時は `uninstall.bat` です。記録は残ります。AIも消すかどうかを聞きます。
@@ -59,6 +59,11 @@
 - 上がり下がりには、**運の分と、自分の選び方の分**が混ざっています。「AIが打ち直すなら」は、同じ手札から比べて、打ち方の分だけを見せます
 - **40回中40回** は「試した40通りの引きで全部勝った」という意味で、絶対に勝てるという意味ではありません
 - 60%の手を選んで負けても、ほかの手が40%だったなら正解です。勝ち負けより「その場で勝ちやすい方を選べていたか」を見てください
+
+## 言語
+
+- ゲームの表示言語が日本語なら日本語、それ以外なら英語で出ます。設定はいりません。カードや敵の名前は、いつもゲームの言語です
+- 言語を変えると、前に遊んだランの文も、最初の画面に戻った時に作り直します(数秒)
 
 ## 知っておいてほしいこと
 
@@ -86,27 +91,14 @@
 dotnet build src\Sts2CoachReview.csproj -c Release -p:GameDir="C:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2"
 ```
 
-できた `Sts2CoachReview.dll` と `src/Sts2CoachReview.json`、`review`、`licenses` を `mods\Sts2CoachReview` に入れます。
+できた `Sts2CoachReview.dll` と `src/Sts2CoachReview.json`、`review`(`coach_engine.exe` も)、`licenses` を `mods\Sts2CoachReview` に入れます。
 
 ## 使わせてもらった物
 
-- 勝率を出すAIと、画面を読む仕組み: [jkomiyama/sts2_coaching](https://github.com/jkomiyama/sts2_coaching)(MIT)。zip の `AI_Coach` フォルダに、公式の配布物をそのまま入れています
+- 勝率を出すAIと、画面を読む仕組み、言葉の一覧(`review/words.txt`): [jkomiyama/sts2_coaching](https://github.com/jkomiyama/sts2_coaching)(MIT)。zip の `AI_Coach` フォルダに、公式の配布物をそのまま入れています
 - 打ち直しの計算と、細かい盤面の書き出し: [tfriedel/spire-mentor](https://github.com/tfriedel/spire-mentor)(MIT)
 - 画面の作りと練習: [ReplaySpire](https://github.com/kagekage4113-lab/ReplaySpire)(MIT)
 
 絵・アイコン・カードの文は、遊んでいる人のゲームからその場で読みます。このリポジトリには入っていません。
 
 ライセンスは MIT です([LICENSE](LICENSE)、[licenses](licenses))。Slay the Spire 2 は Mega Crit の作品です。このMODは非公式で、Mega Crit とは関係ありません。
-
----
-
-## English
-
-**A post-run review mod for Slay the Spire 2 (v0.115.0, solo). The review text is Japanese only for now, and the game must be set to Japanese.**
-
-After each run it shows why you won or lost: a win-rate graph, up to three turning points, the map with the AI's suggested path, and a move-by-move table. Every turn is also replayed by a search engine from the same hand (40 times each), and only moves that really cost you something are marked red. While you play, it only records: it never clicks and never shows advice.
-
-- **Includes** the unmodified release of [AI Coach (Sts2Coach) 1.1.0](https://github.com/jkomiyama/sts2_coaching) by jkomiyama. On the first install it downloads its runtime and model (about 5 GB); an existing AI Coach is used as it is.
-- **Install:** download a zip from [Releases](../../releases), unzip it, close the game and run `install.bat`. The `AllInOne` zip also contains [ReplaySpire](https://github.com/kagekage4113-lab/ReplaySpire); do not use it if you already have the Workshop version.
-- **Privacy:** your play data is never sent anywhere. While you play it writes only to `%LOCALAPPDATA%\Sts2CoachReview` and only reads your saves.
-- **Credits:** jkomiyama/sts2_coaching (MIT), tfriedel/spire-mentor (MIT), ReplaySpire (MIT). Unofficial; not affiliated with Mega Crit.

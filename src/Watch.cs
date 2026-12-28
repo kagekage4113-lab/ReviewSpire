@@ -153,7 +153,7 @@ namespace CoachTest
                 if (hide && loop._marks.Enabled) { loop._marks.Enabled = false; loop._marks.Clear(); }
                 if (loop._state == ScanState.NoRun)
                 {
-                    try { Viewer.Tick(); } catch (Exception e) { if (viewer) { viewer = false; say("viewer", new JsonObject { ["error"] = e.ToString() }); } }
+                    try { Review.Speak(); Viewer.Tick(); } catch (Exception e) { if (viewer) { viewer = false; say("viewer", new JsonObject { ["error"] = e.ToString() }); } }
                     if (held != null) { write("watch.jsonl", held); held = null; }
                     if (last.Length > 0)
                     {
@@ -226,7 +226,7 @@ namespace CoachTest
                     seed = rs.Rng.StringSeed;
                     asked = -1;
                     offers.Clear();
-                    write("watch.jsonl", new JsonObject { ["what"] = "run", ["run"] = run, ["character"] = rs.Players[0].Character.Id.Entry, ["ascension"] = rs.AscensionLevel, ["mode"] = rs.GameMode.ToString(), ["seed"] = rs.Rng.StringSeed, ["floor"] = floor, ["time"] = DateTime.Now.ToString("s") });
+                    write("watch.jsonl", new JsonObject { ["what"] = "run", ["run"] = run, ["character"] = rs.Players[0].Character.Id.Entry, ["ascension"] = rs.AscensionLevel, ["mode"] = rs.GameMode.ToString(), ["seed"] = rs.Rng.StringSeed, ["coach"] = Texts.Language, ["lang"] = Texts.GameLanguage, ["floor"] = floor, ["time"] = DateTime.Now.ToString("s") });
                     say("run", new JsonObject { ["run"] = run, ["character"] = rs.Players[0].Character.Id.Entry, ["ascension"] = rs.AscensionLevel, ["mode"] = rs.GameMode.ToString() });
                 }
                 held = new JsonObject

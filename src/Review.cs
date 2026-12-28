@@ -86,18 +86,53 @@ namespace CoachTest
                 Share();
                 _log = Path.Combine(_home, "log", DateTime.Now.ToString("yyyyMMdd_HHmmss"));
                 Directory.CreateDirectory(_log);
+                Viewer.Lang = () => Texts.GameLanguage;
                 Viewer.Dir = Path.Combine(_home, "runs");
                 Viewer.Names = Names.All;
                 Viewer.Tip = Names.Tip;
                 Viewer.Busy = m => m.SubmenuStack.SubmenusOpen;
-                try { File.WriteAllText(Path.Combine(_home, "names.json"), JsonSerializer.Serialize(Viewer.Names().Where(x => x.Value.StartsWith("CARD:")).GroupBy(x => x.Value[5..]).ToDictionary(g => g.Key, g => g.First().Key), Plain)); } catch (Exception e) { Note("札の名前: " + e.Message); }
-                if (Directory.EnumerateFiles(Path.Combine(_home, "runs"), "engine.jsonl", SearchOption.AllDirectories).Any() && Python() is { } py)      // 前に途中で閉じた計算の続き
-                    using (Win32ProcessLauncher.Launch(py, new[] { "-B", Path.Combine(_mod, "review", "again.py"), _home }, _mod, new System.Collections.Generic.Dictionary<string, string?> { ["PYTHONUTF8"] = "1" }, new[] { "PYTHONHOME", "PYTHONPATH" })) { }
+                Speak();
                 Note($"始めました。mod {_mod}、コーチの記録 {Log.Dir}");
                 await Watch.Loop(Entry.Loop, new Watch.Later(_log), Tell, async s => { ulong t = Time.GetTicksMsec(); while (Time.GetTicksMsec() - t < s * 1000) await Frame(); }, hide);
             }
             catch (Exception e) { Note("止まりました: " + e); }
         }
+
+        private static string _lang = "";
+
+        /// <summary>
+        /// ゲームの表示言語に合わせる(起動の時と、ロビーで言語を変えた時)。言語と、名前の表を書き出して、前のランの文を裏で作り直す。
+        /// 前に途中で閉じた計算の続きも、ここから始める
+        /// </summary>
+        internal static void Speak()
+        {
+            string lang = Texts.GameLanguage;
+            if (lang == _lang || _home == "") return;
+            _lang = lang;
+            Viewer.Forget();
+            try { File.WriteAllText(Path.Combine(_home, "names.json"), JsonSerializer.Serialize(Viewer.Names().Where(x => x.Value.StartsWith("CARD:")).GroupBy(x => x.Value[5..]).ToDictionary(g => g.Key, g => g.First().Key), Plain)); } catch (Exception e) { Note("札の名前: " + e.Message); }
+            string? py = Python();
+            Task.Run(() =>
+            {
+                try
+                {
+                    Directory.CreateDirectory(Path.Combine(_home, "loc"));
+                    foreach (string x in new[] { "jpn", "eng", lang }.Distinct())
+                    {
+                        string to = Path.Combine(_home, "loc", x + ".json");
+                        File.WriteAllText(to + ".tmp", JsonSerializer.Serialize(Names.Loc(x), Plain));
+                        File.Move(to + ".tmp", to, true);
+                    }
+                    File.WriteAllText(Path.Combine(_home, "lang.txt"), lang);
+                    if (py == null || !Directory.EnumerateDirectories(Path.Combine(_home, "runs")).Any(d => File.Exists(Path.Combine(d, "engine.jsonl")) || (File.Exists(Path.Combine(d, "replay.jsonl")) && Said(d) != lang))) return;
+                    using (Win32ProcessLauncher.Launch(py, new[] { "-B", Path.Combine(_mod, "review", "again.py"), _home }, _mod, new System.Collections.Generic.Dictionary<string, string?> { ["PYTHONUTF8"] = "1" }, new[] { "PYTHONHOME", "PYTHONPATH" })) { }
+                }
+                catch (Exception e) { Note("言語の準備: " + e.Message); }
+            });
+        }
+
+        // そのランの文が、何語で作ってあるか(1.0.x の記録は日本語)
+        private static string Said(string dir) => File.Exists(Path.Combine(dir, "lang.txt")) ? File.ReadAllText(Path.Combine(dir, "lang.txt")).Trim() : "jpn";
 
         /// <summary>
         /// リプレイMODの練習は、ゲームをもう1つ立ち上げる。そこの Sts2Coach が2つ目のAIを読み込むと、メモリを倍使ってしまうので、今動いているAIにつながるようにする。
