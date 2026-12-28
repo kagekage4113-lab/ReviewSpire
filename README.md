@@ -1,8 +1,8 @@
-# ReviewSpire(ふり返りMOD)
+# ReviewSpire(レビュースパイア / ふり返りMOD)
 
 **Slay the Spire 2 のランが終わった後に、「なんで負けたのか」「どう打てばよかったのか」を日本語で見せるMODです。**
 
-> MODの名前: **Sts2CoachReview**　／　対応: Slay the Spire 2 **v0.115.0**、ソロ、**日本語表示のみ**
+> MOD ID: **Sts2CoachReview**　／　対応: Slay the Spire 2 **v0.115.0**、ソロ、**日本語表示のみ**
 >
 > [English summary below](#english)
 
