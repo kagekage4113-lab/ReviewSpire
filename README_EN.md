@@ -4,6 +4,8 @@
 
 > Mod id: **Sts2CoachReview** / For Slay the Spire 2 **v0.115.0**, solo, **English and Japanese** (follows the language of the game)
 >
+> **This is the public beta branch.** It does not work on the main branch (v0.111.1). To switch: right-click the game in your Steam library → Properties → Game Versions & Betas → `public-beta`
+>
 > [日本語の説明](README.md)
 
 ![Overview: why the run was lost, the turning points and what the AI would have done](docs/easy_en.png)

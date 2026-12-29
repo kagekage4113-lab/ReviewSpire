@@ -63,8 +63,8 @@ namespace CoachTest
         {
             Dictionary<int, string> o = new();
             if (!Directory.Exists(dir)) return o;
-            DateTime from = DateTimeOffset.FromUnixTimeSeconds(start).LocalDateTime.AddMinutes(-5);
-            // 名前の頭が記録した日時。ランは何日もまたぐことがあるので、その後の14日分から、開始時刻が同じ物だけを使う
+            DateTime from = DateTimeOffset.FromUnixTimeSeconds(start).UtcDateTime.AddMinutes(-5);
+            // 名前の頭が記録した日時(UTC)。ランは何日もまたぐことがあるので、その後の14日分から、開始時刻が同じ物だけを使う
             foreach (string f in Directory.EnumerateFiles(dir, "*.stspuzzle").OrderBy(x => x, StringComparer.Ordinal))
             {
                 string n = Path.GetFileName(f);
@@ -74,8 +74,11 @@ namespace CoachTest
                     using JsonDocument d = JsonDocument.Parse(File.ReadAllBytes(f));
                     JsonElement s = d.RootElement.GetProperty("start");
                     if (s.GetProperty("start_time").GetInt64() != start) continue;
-                    if (!d.RootElement.TryGetProperty("encounter", out JsonElement e) || e.ValueKind != JsonValueKind.String) { /* 戦闘名が無い記録もある */ }
-                    o[s.GetProperty("map_point_history").EnumerateArray().Sum(a => a.GetArrayLength()) + 1] = f;
+                    bool fight = d.RootElement.TryGetProperty("encounter", out JsonElement e) && e.ValueKind == JsonValueKind.String;
+                    // ランの最初の部屋の記録には map_point_history が無い
+                    int floor = 1 + (s.TryGetProperty("map_point_history", out JsonElement h) && h.ValueKind == JsonValueKind.Array ? h.EnumerateArray().Sum(a => a.GetArrayLength()) : 0);
+                    // 同じ階に2つある時は新しい方。ただし、戦闘の記録を、戦闘でない部屋の記録で消さない
+                    if (fight || !o.ContainsKey(floor)) o[floor] = f;
                 }
                 catch { }
             }

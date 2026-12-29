@@ -1,5 +1,11 @@
 # 変更の記録
 
+## 1.1.1 (2026-12-30)
+- 日本などの時差がある地域で、「▶ ターン○から練習」のボタンが出なかったのを直した([#1](https://github.com/kagekage4113-lab/ReviewSpire/issues/1)、報告: setohima さん)
+- AllInOne のリプレイMODを 1.0.3 にした
+- 説明に、ゲームのベータ版(public-beta)が要ることを書いた
+- Fixed: the "Practice from turn N" button did not appear in time zones ahead of UTC, such as Japan (#1, reported by setohima)
+
 ## 1.1.0 (2026-12-28)
 - 英語に対応。ゲームの表示言語が日本語なら日本語、それ以外なら英語で出る(前に遊んだランも切り替わる)
 - 日本語以外の表示で遊んだランも採点できる
