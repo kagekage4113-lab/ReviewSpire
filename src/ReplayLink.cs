@@ -86,9 +86,9 @@ namespace CoachTest
         }
 
         /// <summary>練習を始める(リプレイMODが、別の窓でゲームを立ち上げる)。返り値は失敗の理由か null</summary>
-        public static string? Practice(string file, int turn)
+        public static string? Practice(string file, int turn, bool shuffle)
         {
-            try { _launch!.Invoke(null, new object[] { file, false, turn }); return null; }
+            try { _launch!.Invoke(null, new object[] { file, shuffle, turn }); return null; }
             catch (Exception e) { return (e.InnerException ?? e).Message; }
         }
     }

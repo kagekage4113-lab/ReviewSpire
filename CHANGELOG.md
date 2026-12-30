@@ -1,5 +1,12 @@
 # 変更の記録
 
+## 1.1.2 (2026-12-30)
+- 縦置きのモニターや、1920×1080 より小さい画面などで、ふり返りが画面の一部にしか出ないことがあるのを直した([#2](https://github.com/kagekage4113-lab/ReviewSpire/issues/2)、報告: minsleep さん)
+- ふり返りから、引く順番を変えた練習も始められるようにした(「▶ シャッフル」。1ターン目から)
+- AllInOne のリプレイMODを 1.0.4 にした(ビューアが画面いっぱいに出る。「閉じる」を右上に)
+- Fixed: on some PCs, such as ones with a vertical monitor or a small screen, the review was cut to part of the screen (#2, reported by minsleep)
+- New: "Shuffled" starts the same fight from turn 1 with different draws, right from the review
+
 ## 1.1.1 (2026-12-30)
 - 日本などの時差がある地域で、「▶ ターン○から練習」のボタンが出なかったのを直した([#1](https://github.com/kagekage4113-lab/ReviewSpire/issues/1)、報告: setohima さん)
 - AllInOne のリプレイMODを 1.0.3 にした

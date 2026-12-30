@@ -422,12 +422,14 @@ namespace CoachTest
             line.AddChild(name);
             Button drill = Btn(T("このターンから練習", "Practice from this turn"), () => { });          // リプレイMODがあって、この戦闘の記録がある時だけ
             line.AddChild(drill);
+            Button mix = Btn("", () => { });                                                        // 同じ戦闘を、引く順番を変えて最初から
+            line.AddChild(mix);
             Button things = Btn(T("デッキ", "Deck"), () => { });
             line.AddChild(things);
             Button unfold = Btn(T("ひらく", "Expand"), () => { }), fold = Btn(T("とじる", "Collapse"), () => { });
             line.AddChild(unfold);
             line.AddChild(fold);
-            CheckBox byHp = new() { Text = T("戦闘後HPで見る", "Show HP after fight") };
+            CheckBox byHp = new() { Text = T("戦闘後HPで見る", "HP after fight") };
             line.AddChild(byHp);
             PanelContainer kitBox = new();
             body.AddChild(kitBox);
@@ -891,15 +893,19 @@ namespace CoachTest
 
             void Drill()
             {
-                drill.Visible = Tape() != null;
+                drill.Visible = mix.Visible = Tape() != null;
+                mix.Text = T("▶ シャッフル", "▶ Shuffled");
+                mix.TooltipText = T("リプレイMODで、同じ相手に、引く順番と敵の動きを変えて、1ターン目からやり直します(別の窓が開きます。本物のセーブには影響しません)", "Replay this fight from turn 1 with different draws and enemy moves, using ReplaySpire.\nOpens another game window; your real save is not touched.");
                 drill.Text = T($"▶ ターン{Math.Max(1, shown)}から練習", $"▶ Practice from turn {Math.Max(1, shown)}");
                 drill.TooltipText = T("リプレイMODで、同じ引き・同じ敵の動きのまま、このターンからやり直します(別の窓が開きます。本物のセーブには影響しません)", "Replay from this turn with the same draws and enemy moves, using ReplaySpire.\nOpens another game window; your real save is not touched.");
             }
-            drill.Pressed += () =>
+            void Start(Button b, int turn, bool shuffle)
             {
                 if (Tape() is not { } f) return;
-                if (ReplayLink.Practice(f, Math.Max(1, shown)) is { } bad) { drill.Text = T("始められませんでした", "Could not start"); drill.TooltipText = bad; }
-            };
+                if (ReplayLink.Practice(f, turn, shuffle) is { } bad) { b.Text = T("始められませんでした", "Could not start"); b.TooltipText = bad; }
+            }
+            drill.Pressed += () => Start(drill, Math.Max(1, shown), false);
+            mix.Pressed += () => Start(mix, 1, true);
 
             void Slide(int k)
             {
@@ -1072,7 +1078,7 @@ namespace CoachTest
                 else text.Text = run == null ? T("まだ記録がありません。1ラン遊ぶと、ここに並びます。", "No runs yet. Finish a run and it will show up here.") : Summary(run);
                 Kit();
                 bool war = one && beats.Count > 0;
-                drill.Visible = false;
+                drill.Visible = mix.Visible = false;
                 slide.Visible = byHp.Visible = unfold.Visible = fold.Visible = war;
                 fight.CustomMinimumSize = new Vector2(war ? X(beats.Count) + 12 : 0, 0);
                 if (war) { Board(beats[0].T); Slide(0); } else boardBox.Visible = false;
@@ -1384,7 +1390,18 @@ namespace CoachTest
             floors.ItemSelected += i => Pick((int)i - 1);
             runs.ItemSelected += i => Load((int)i);
             Refresh();
-            win.Popup(new Rect2I(Vector2I.Zero, (Vector2I)full));
+            // Popup は使わない。ゲームの中の座標(1920×1080)をパソコンの画面の大きさと比べて、はみ出すと縮めてしまう
+            // (縦置きのモニターや、1920×1080 より小さい画面で、右や下が空く。Issue #2)
+            Viewport stage = menu.GetViewport();
+            void Fit()
+            {
+                if (!GodotObject.IsInstanceValid(win) || !GodotObject.IsInstanceValid(stage)) return;
+                win.Position = Vector2I.Zero;
+                win.Size = (Vector2I)stage.GetVisibleRect().Size;
+            }
+            stage.SizeChanged += Fit;
+            win.TreeExiting += () => { if (GodotObject.IsInstanceValid(stage)) stage.SizeChanged -= Fit; };
+            Fit();
         }
 
         private static bool Differs(JsonElement turn) => L(P(turn, "moves")).Any(m => S(P(m, "mk")) == "no");
