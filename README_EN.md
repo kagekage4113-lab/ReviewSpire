@@ -25,6 +25,7 @@ Just play. After a run, open **Run Review** at the top right of the main menu.
 - **Overview**: a one-line verdict, up to three turning points, what the AI would have done, and what to try next run
 - **Details**: win rate by floor, a rating for every move, your hand and piles, and the map (your path and the AI's pick)
 - **AI's replay**: the AI replays every turn from the same hand, 40 times each. **Only moves that really cost you something are marked red.** If the AI could not win the fight either, the review says the path was the problem, or that it was mostly out of your control
+- **Past Runs**: rate runs you played before installing this mod, or on your non-modded save ([more](#past-runs))
 - While you play it only records. **It never clicks, and it never shows advice**
 
 The text is made by filling fixed sentences with the recorded numbers. No language model is used, there is nothing to pay for and no API key.
@@ -50,6 +51,17 @@ To remove it, run `uninstall.bat`. Your records are kept, and it asks whether to
 **If you have ReplaySpire from the Steam Workshop, do not use the `AllInOne` zip**, or you will have it twice. The two mods work alone, installed separately, or together.
 
 With both installed, the main menu has one button (**Review / Replays**), and **▶ Practice from turn N** lets you replay the fight you are looking at with the same draws.
+
+## Past Runs
+
+**Past Runs** at the top right of the review lists the runs in the game's run history, including your non-modded save. Pick one and press **Rate this run**; it takes a few seconds to about a minute.
+
+- Drag over the list, or Shift / Ctrl + click, to rate several runs in a row. If you stop, finished runs are kept
+- You get **the win rate by floor, what the win rate would have been with each other card in a card reward, and the AI's pick for paths and for the relic at the start of each act**
+- Run history has no record of each move, so it **cannot rate your plays in a fight, and there is no practice**
+- For runs on game v0.113 or later the numbers are almost the same as when recorded live (0.3 points off on average over 7 runs). Older versions built their maps differently, so those are rough (3-4 points off on average, sometimes more than 20)
+- Co-op and Blitz runs are not listed
+- Your saves are only read, never changed
 
 ## Good to know
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -40,6 +41,27 @@ namespace CoachTest
                 catch { }
             }
             return o;
+        }
+
+        /// <summary>番号 → 名前(過去のランの画面用)。今のゲームに無い物は、番号のまま</summary>
+        public static string Title(string kind, string id)
+        {
+            try
+            {
+                string? s = kind switch
+                {
+                    "card" => ModelDb.GetByIdOrNull<CardModel>(new ModelId("CARD", id))?.Title.TrimEnd('+'),
+                    "relic" => ModelDb.GetByIdOrNull<RelicModel>(new ModelId("RELIC", id))?.Title.GetFormattedText(),
+                    "potion" => ModelDb.GetByIdOrNull<PotionModel>(new ModelId("POTION", id))?.Title.GetFormattedText(),
+                    "encounter" => ModelDb.GetByIdOrNull<EncounterModel>(new ModelId("ENCOUNTER", id))?.Title.GetFormattedText(),
+                    "event" => ModelDb.AllEvents.Concat(ModelDb.AllAncients).FirstOrDefault(e => e.Id.Entry == id)?.Title.GetFormattedText(),
+                    "character" => ModelDb.GetByIdOrNull<CharacterModel>(new ModelId("CHARACTER", id))?.Title.GetFormattedText(),
+                    "rest" => new MegaCrit.Sts2.Core.Localization.LocString("rest_site_ui", $"OPTION_{id}.name").GetFormattedText(),
+                    _ => null,
+                };
+                return string.IsNullOrEmpty(s) ? id : Regex.Replace(s, @"\[/?[^\[\]]*\]", "");
+            }
+            catch { return id; }
         }
 
         /// <summary>マウスを乗せた時に出す効果の文。kind は card / relic / potion</summary>

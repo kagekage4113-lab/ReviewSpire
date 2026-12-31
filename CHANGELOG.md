@@ -1,5 +1,11 @@
 # 変更の記録
 
+## 1.2.0 (2026-12-31)
+- **過去のラン**: このMODを入れる前のランや、MODなしのセーブで遊んだランも、ゲームの対戦履歴から採点できるようにした(ふり返りの右上「過去のラン」)。見られるのは、階ごとの勝率・カード報酬・道。1手ごとの採点はできない。一覧をドラッグすると、まとめて採点できる
+- AllInOne のリプレイMODを 1.0.5 にした(記録がたくさんあると、リプレイビューアを開いた時にゲームが固まることがあったのを直した)
+- New: **Past Runs** (top right of the review). Rate runs you played before installing this mod, or on your non-modded save, from the game's run history: win rate by floor, card rewards and paths, but not each move. Drag over the list to rate several at once
+- AllInOne: ReplaySpire 1.0.5 (the game no longer freezes when you open the Replay Viewer with many recordings)
+
 ## 1.1.2 (2026-12-30)
 - 縦置きのモニターや、1920×1080 より小さい画面などで、ふり返りが画面の一部にしか出ないことがあるのを直した([#2](https://github.com/kagekage4113-lab/ReviewSpire/issues/2)、報告: minsleep さん)
 - ふり返りから、引く順番を変えた練習も始められるようにした(「▶ シャッフル」。1ターン目から)

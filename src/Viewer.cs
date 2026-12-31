@@ -15,7 +15,7 @@ namespace CoachTest
     /// 2026-12-27 ロビーから開く、ふり返りビューア(ユーザー案)。live.py が作った view.json を読んで見せるだけで、ゲームには何もしない。
     /// 窓・ボタン・グラフの作りは、ReplaySpire(MIT)の LibraryScreen.cs と同じ形。× か Esc で閉じる。
     /// </summary>
-    internal static class Viewer
+    internal static partial class Viewer
     {
         public static string Dir = "";
 
@@ -116,6 +116,8 @@ namespace CoachTest
             th.SetStylebox("panel", "ItemList", Box("#181c23", "#2c3342", 6, 6));
             th.SetStylebox("selected", "ItemList", Box("#34508a", null, 4, 6));
             th.SetStylebox("selected_focus", "ItemList", Box("#34508a", "#5b8def", 4, 6));
+            foreach (string q in new[] { "hovered_selected", "hovered_selected_focus" }) th.SetStylebox(q, "ItemList", Box("#3d5c9c", "#5b8def", 4, 6));
+            foreach (string q in new[] { "cursor", "cursor_unfocused" }) th.SetStylebox(q, "ItemList", new StyleBoxEmpty());
             th.SetStylebox("focus", "ItemList", new StyleBoxEmpty());
             th.SetStylebox("normal", "RichTextLabel", Box("#181c23", "#2c3342", 6, 12));
             th.SetStylebox("focus", "RichTextLabel", new StyleBoxEmpty());
@@ -352,6 +354,7 @@ namespace CoachTest
             HFlowContainer relics = new() { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, ClipContents = true };
             top.AddChild(relics);
             if (_other != null && GodotObject.IsInstanceValid(_other)) top.AddChild(Btn(T("リプレイビューア", "Replay Viewer"), () => { win.QueueFree(); _other.EmitSignal(BaseButton.SignalName.Pressed); }));      // 両方入っている時だけ
+            if (PastJudge != null) top.AddChild(Btn(T("過去のラン", "Past Runs"), () => { win.QueueFree(); Past1(menu); }));      // このMODを入れる前のラン(PastView.cs)
             top.AddChild(Btn(T("×　閉じる", "×  Close"), win.QueueFree));
 
             HBoxContainer cols = new() { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
@@ -1075,7 +1078,7 @@ namespace CoachTest
                     name.Text = $"[b]{T(S(P(f, "n")) + "階", "Floor " + S(P(f, "n")))}　{Rm(S(P(f, "room")))}　{Esc(S(P(f, "foe")))}[/b]　HP {S(P(f, "hp0"))}→{S(P(f, "hp"))}/{S(P(f, "max"))}　{T("評価", "Win rate")} {(before != null ? Pct(before) + "→" : "")}{Pct(w)}{(before != null && w != null ? "　" + Pt(w.Value - before.Value) : "")}";
                     Fill();
                 }
-                else text.Text = run == null ? T("まだ記録がありません。1ラン遊ぶと、ここに並びます。", "No runs yet. Finish a run and it will show up here.") : Summary(run);
+                else text.Text = run == null ? T("まだ記録がありません。1ラン遊ぶと、ここに並びます。", "No runs yet. Finish a run and it will show up here.") + (PastJudge == null ? "" : T("\n\nこのMODを入れる前に遊んだランは、右上の「過去のラン」から採点できます。", "\n\nRuns you played before installing this mod can be rated from Past Runs at the top right.")) : Summary(run);
                 Kit();
                 bool war = one && beats.Count > 0;
                 drill.Visible = mix.Visible = false;

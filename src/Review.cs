@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Godot;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Nodes;
+using MegaCrit.Sts2.Core.Runs;
 using SpireAdvisor;
 using SpireAdvisor.Decisions;
 using SpireAdvisor.Net;
@@ -91,6 +92,9 @@ namespace CoachTest
                 Viewer.Names = Names.All;
                 Viewer.Tip = Names.Tip;
                 Viewer.Busy = m => m.SubmenuStack.SubmenusOpen;
+                (Viewer.Title, Viewer.Saves, Viewer.PastDir) = (Names.Title, OS.GetUserDataDir(), Path.Combine(_home, "past"));
+                Viewer.PastReady = () => Entry.Loop is { _client.Connected: true } && RunManager.Instance.State == null;
+                Viewer.PastJudge = Rate;
                 Speak();
                 Note($"始めました。mod {_mod}、コーチの記録 {Log.Dir}");
                 await Watch.Loop(Entry.Loop, new Watch.Later(_log), Tell, async s => { ulong t = Time.GetTicksMsec(); while (Time.GetTicksMsec() - t < s * 1000) await Frame(); }, hide);
@@ -160,6 +164,19 @@ namespace CoachTest
             if (File.Exists(python)) return python;
             Note("Python が見つかりません: " + python);
             return null;
+        }
+
+        /// <summary>過去のラン1つを採点する。ランが始まったら、すぐやめる</summary>
+        private static async Task<string> Rate(string file, string to, Action<int, int> tell, Func<bool> still)
+        {
+            if (Entry.Loop is not { } loop || !loop._client.Connected || loop._client.Hello is not { } hello) return Viewer.Lang() == "jpn" ? "AIにつながっていません" : "the AI is not connected";
+            loop._frames.SetResetFlags((int)hello["reset_flags"]!);
+            System.Diagnostics.Stopwatch t = System.Diagnostics.Stopwatch.StartNew();
+            string why;
+            try { why = await PastRun.Judge(loop._frames, loop._client.Port, $"{(string?)hello["model"]} {(int?)hello["updates"]}", file, to, tell, () => still() && RunManager.Instance.State == null, Frame); }
+            catch (Exception e) { Note($"過去のラン {Path.GetFileName(file)}: {e}"); throw; }
+            Note($"過去のラン {Path.GetFileName(file)}: {(why == "" ? "できました" : why)} {t.Elapsed.TotalSeconds:0.0}秒");
+            return why;
         }
 
         private static Task Frame() => Assist.Frames(1);
