@@ -56,6 +56,10 @@ namespace CoachTest
             return t.IsCompletedSuccessfully ? t.Result : new();
         }
 
+        /// <summary>戦闘の記録か(休憩所などの記録もあるため)。Files で見つけた物だけ分かる</summary>
+        public static bool IsFight(string file) { lock (Fights) return Fights.Contains(file); }
+        private static readonly HashSet<string> Fights = new();
+
         /// <summary>新しいランを遊んだ後のために、覚えた分を忘れる</summary>
         public static void Forget() => Found.Clear();
 
@@ -77,6 +81,7 @@ namespace CoachTest
                     bool fight = d.RootElement.TryGetProperty("encounter", out JsonElement e) && e.ValueKind == JsonValueKind.String;
                     // ランの最初の部屋の記録には map_point_history が無い
                     int floor = 1 + (s.TryGetProperty("map_point_history", out JsonElement h) && h.ValueKind == JsonValueKind.Array ? h.EnumerateArray().Sum(a => a.GetArrayLength()) : 0);
+                    if (fight) lock (Fights) Fights.Add(f);
                     // 同じ階に2つある時は新しい方。ただし、戦闘の記録を、戦闘でない部屋の記録で消さない
                     if (fight || !o.ContainsKey(floor)) o[floor] = f;
                 }
@@ -86,11 +91,11 @@ namespace CoachTest
         }
 
         /// <summary>練習を始める(リプレイMODが、別の窓でゲームを立ち上げる)。返り値は失敗の理由か null</summary>
-        public static string? Practice(string file, int turn, bool shuffle, bool ai)
+        public static string? Practice(string file, int turn, bool shuffle, bool ai, bool table = false)
         {
             try
             {
-                System.Environment.SetEnvironmentVariable(AutoPlay.Env, ai ? "1" : "0");      // 立ち上がる練習の窓に引きつがれる
+                System.Environment.SetEnvironmentVariable(AutoPlay.Env, table ? "table" : ai ? "1" : "0");      // 立ち上がる練習の窓に引きつがれる
                 _launch!.Invoke(null, new object[] { file, shuffle, turn });
                 return null;
             }

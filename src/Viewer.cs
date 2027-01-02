@@ -92,6 +92,7 @@ namespace CoachTest
             return b;
         }
 
+        internal static bool _autoTable = true;      // 終わったばかりのランの「AIだと」の表を、自動で作るか(review.config.json の auto_compare)
         private static bool _aiPlay;                 // 「AIが打つ」を付けているか
         private static Theme? _look;
 
@@ -435,6 +436,8 @@ namespace CoachTest
             line2.AddChild(mix);
             CheckBox aiPlay = new() { Text = T("AIが打つ", "AI plays"), ButtonPressed = _aiPlay };      // 練習の窓で、AIが打つのを見る
             line2.AddChild(aiPlay);
+            string made = "";                            // 今、右の欄に出している表
+            (PanelContainer? Box, Action<int>? Flip) pair2 = default;
             Button things = Btn(T("デッキ", "Deck"), () => { });
             line.AddChild(things);
             Button unfold = Btn(T("ひらく", "Expand"), () => { }), fold = Btn(T("とじる", "Collapse"), () => { });
@@ -464,10 +467,16 @@ namespace CoachTest
             }
             body.AddChild(table);
             PanelContainer boardBox = new();
-            body.AddChild(boardBox);
+            HBoxContainer twin = new();                  // 左 = そのターンの盤面、右 = AIが1ターン目から打っていたら(AIと記録の表)
+            body.AddChild(twin);
+            boardBox.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            boardBox.SizeFlagsStretchRatio = 1.05f;
+            twin.AddChild(boardBox);
+            PanelContainer versus = new() { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, Visible = false };
+            twin.AddChild(versus);
             VBoxContainer board = new();
             boardBox.AddChild(board);
-            body.MoveChild(boardBox, table.GetIndex());      // 棒グラフのすぐ下。手札や山札を見ながら、下の表を読めるように
+            body.MoveChild(twin, table.GetIndex());      // 棒グラフのすぐ下。手札や山札を見ながら、下の表を読めるように
 
             List<Run> every = new(), all = new();
             Dictionary<string, string>? deckIds = null;
@@ -843,12 +852,13 @@ namespace CoachTest
             {
                 shown = turn;
                 Drill();
+                Versus();
                 foreach (Node c in board.GetChildren()) { board.RemoveChild(c); c.QueueFree(); }
                 JsonElement t = L(P(Floor(), "turns")).FirstOrDefault(x => P(x, "t").GetInt32() == turn), s = P(t, "s");
                 boardBox.Visible = s.ValueKind == JsonValueKind.Object;
-                if (!boardBox.Visible) return;
+                if (!boardBox.Visible) { versus.Visible = false; return; }
                 List<JsonElement> foes = L(P(s, "foes"));
-                GridContainer pair = new() { Columns = foes.Count > 1 ? 2 : 1 };
+                GridContainer pair = new() { Columns = foes.Count > 1 && !versus.Visible ? 2 : 1 };
                 HFlowContainer Side(Container into, string who, JsonElement e, string col, string more)
                 {
                     HFlowContainer row = new() { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -911,6 +921,82 @@ namespace CoachTest
                 drill.Text = _aiPlay ? T($"▶ ターン{Math.Max(1, shown)}からAIを見る", $"▶ Watch the AI from turn {Math.Max(1, shown)}") : T($"▶ ターン{Math.Max(1, shown)}から練習", $"▶ Practice from turn {Math.Max(1, shown)}");
                 drill.TooltipText = T("リプレイMODで、同じ引き・同じ敵の動きのまま、このターンからやり直します(別の窓が開きます。本物のセーブには影響しません)", "Replay from this turn with the same draws and enemy moves, using ReplaySpire.\nOpens another game window; your real save is not touched.");
             }
+            // 右の欄: AIが1ターン目から打っていたら(表は TableMaker が裏で作る。練習の窓で、1ターン目からAIだけに打たせた時にもできる)
+            Control over = new() { MouseFilter = Control.MouseFilterEnum.Ignore };
+            win.AddChild(over);
+            over.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+            string? Sheet() { try { return Tape() is { } f && AutoPlay.Table(f) is { } x && File.Exists(x) && File.ReadAllText(x) is { } y && y.Contains("\"v\":2") ? y : null; } catch { return null; } }
+            pair2 = CompareBox(over, Look(), Sheet, () => "AI");
+            string State() => Tape() is { } f ? $"{f}|{Sheet()?.Length}|{TableMaker.Job(f)}|{TableMaker.Why(f)}|{PastReady()}" : "";
+            // このランの、記録がある戦闘の全部。今見ている戦闘から先に作る
+            void MakeAll()
+            {
+                if (!long.TryParse(Path.GetFileName(run!.Dir), out long began)) return;
+                string first = Tape() ?? "";
+                List<string> files = ReplayLink.Files(began, () => { }).OrderBy(x => x.Key).Select(x => x.Value).Where(x => ReplayLink.IsFight(x) && !AutoPlay.Complete(x)).OrderBy(x => x == first ? 0 : 1).ToList();
+                bool ready = PastReady();
+                ConfirmationDialog ask = new() { Title = T("AIとの見比べ表", "Compare with the AI"), Theme = Look(), Exclusive = false, OkButtonText = T("はい", "Yes"), CancelButtonText = T("いいえ", "No"),
+                    DialogText = !ready ? T("AIの準備ができていません。少し待ってから、もう一度押してください。", "The AI is not ready yet. Please wait a little and try again.")
+                        : T($"このランのAIとの見比べ表を作成します({files.Count}戦)。\n少し時間がかかる場合があります。裏で動くので、その間もふり返りは見られます。\n(ランを始めると止まります)", $"Make the tables that compare this run with the AI ({files.Count} fights)?\nThis can take a while. It runs in the background, so you can keep using the review.\n(It stops when you start a run.)") };
+                win.AddChild(ask);
+                ask.Canceled += ask.QueueFree;
+                ask.Confirmed += () => { ask.QueueFree(); if (ready) { TableMaker.Start(files); Versus(); } };
+                ask.PopupCentered();
+            }
+            void Versus()
+            {
+                string? f = Tape(), s = Sheet();
+                made = State();
+                foreach (Node c in versus.GetChildren()) { versus.RemoveChild(c); c.QueueFree(); }
+                versus.Visible = f != null && (s != null || TableMaker.Can);
+                if (!versus.Visible) { if (pair2.Box != null) pair2.Box.Visible = false; return; }
+                VBoxContainer all = new();
+                versus.AddChild(all);
+                HBoxContainer head = new();
+                all.AddChild(head);
+                Label say = Word("", "#ffffff");
+                (say.SizeFlagsHorizontal, say.ClipText, say.VerticalAlignment) = (Control.SizeFlags.ExpandFill, true, VerticalAlignment.Center);
+                head.AddChild(say);
+                if (s == null)
+                {
+                    string? why = TableMaker.Why(f!);
+                    var job = TableMaker.Job(f!);
+                    say.Text = T("AIが1ターン目から打っていたら", "If the AI had played it from turn 1");
+                    Label note = Word(job is { } q ? T($"このランの表を作っています({q.Now} / {q.All})。できた戦闘から出ます。ほかの所を見ていて大丈夫です", $"Making the tables for this run ({q.Now} / {q.All}). Each one appears when it is done, and you can keep looking around")
+                        : why != null ? T("作れませんでした: ", "Could not make it: ") + why
+                        : T("同じ引き・同じ敵の動きでAIに打たせて、ターンごとに比べます", "The AI plays the fight with the same draws and enemy moves, and you can compare turn by turn"), Dim);
+                    note.AutowrapMode = _en ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Arbitrary;
+                    note.CustomMinimumSize = new Vector2(420, 48);      // 幅を決めておかないと、折り返しの計算で、とても高くなって下の表を押し出すことがある
+                    all.AddChild(note);
+                    if (job == null) head.AddChild(Btn(why != null ? T("もう一度", "Try again") : T("このランの表を作る", "Make the tables"), () => { if (why != null) { TableMaker.Start(new[] { f! }); Versus(); } else MakeAll(); }));
+                    return;
+                }
+                using JsonDocument d = JsonDocument.Parse(s);
+                List<JsonElement> A = L(P(d.RootElement, "rec")), B = L(P(d.RootElement, "own"));
+                JsonElement end = P(d.RootElement, "end");
+                string mine = S(P(Floor(), "hp"));
+                double ours = N(P(Floor(), "hp")) ?? 0, theirs = N(P(end, "hp")) ?? 0;
+                say.Text = end.ValueKind != JsonValueKind.Object ? T($"AIが1ターン目から打つと({B.Count}ターン目まで)", $"The AI from turn 1 (to turn {B.Count})")
+                    : theirs > 0 ? T($"AIだと {B.Count}ターンで勝ち、HP {theirs}(自分は {mine})", $"AI: won in {B.Count} turns, HP {theirs} (you: {mine})")
+                    : T($"AIだと {B.Count}ターン目で負け(自分は HP {mine})", $"AI: lost on turn {B.Count} (you: HP {mine})");
+                if (end.ValueKind == JsonValueKind.Object) say.AddThemeColorOverride("font_color", new Color(theirs > ours ? Bad : theirs < ours ? Good : "#ffffff"));      // 自分の方が良ければ緑
+                if (end.ValueKind != JsonValueKind.Object && TableMaker.Job(f!) == null && TableMaker.Can) head.AddChild(Btn(T("最後まで作る", "Finish it"), () => { TableMaker.Start(new[] { f! }); Versus(); }));
+                head.AddChild(Btn(T("くわしく", "Details"), () => { pair2.Flip!(Math.Max(1, shown)); pair2.Box!.Position = new Vector2(Math.Max(0, full.X - 600), 120); }));
+                // ここに出すのは、結果とHPの移り変わりだけ。ターンごとの中身は「くわしく」の窓で
+                A = A.Select(x => x.Clone()).ToList();
+                B = B.Select(x => x.Clone()).ToList();
+                int t = Math.Max(1, shown);
+                Control graph = new() { CustomMinimumSize = new Vector2(300, 110), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
+                graph.Draw += () => Lines2(graph, Look(), A, B, "AI", t);
+                all.AddChild(graph);
+            }
+            Godot.Timer look2 = new() { WaitTime = .5, Autostart = true };
+            win.AddChild(look2);
+            look2.Timeout += () =>
+            {
+                if (!twin.IsVisibleInTree() || Tape() is not { } f) return;
+                if (made != State()) Board(shown);
+            };
             void Start(Button b, int turn, bool shuffle)
             {
                 if (Tape() is not { } f) return;
@@ -1094,7 +1180,7 @@ namespace CoachTest
                 line2.Visible = false;
                 slide.Visible = byHp.Visible = unfold.Visible = fold.Visible = war;
                 fight.CustomMinimumSize = new Vector2(war ? X(beats.Count) + 12 : 0, 0);
-                if (war) { Board(beats[0].T); Slide(0); } else boardBox.Visible = false;
+                if (war) { Board(beats[0].T); Slide(0); } else boardBox.Visible = versus.Visible = false;
                 if (one && table.GetRoot()?.GetFirstChild() is { } first) Callable.From(() => { if (GodotObject.IsInstanceValid(first)) table.ScrollToItem(first); }).CallDeferred();
                 chart.QueueRedraw();
             }
@@ -1215,7 +1301,7 @@ namespace CoachTest
                         Directory.Move(gone.Dir, to);
                         Refresh();
                     }
-                    catch (Exception e) { text.Text = T("消せませんでした: ", "Could not remove it: ") + Esc(e.Message); easyBox.Visible = false; (text.Visible, line.Visible, kitBox.Visible, slide.Visible, table.Visible, boardBox.Visible) = (true, false, false, false, false, false); }
+                    catch (Exception e) { text.Text = T("消せませんでした: ", "Could not remove it: ") + Esc(e.Message); easyBox.Visible = false; (text.Visible, line.Visible, kitBox.Visible, slide.Visible, table.Visible, twin.Visible) = (true, false, false, false, false, false); }
                 };
                 ask.PopupCentered();
             }

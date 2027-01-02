@@ -153,7 +153,7 @@ namespace CoachTest
                 if (hide && loop._marks.Enabled) { loop._marks.Enabled = false; loop._marks.Clear(); }
                 if (loop._state == ScanState.NoRun)
                 {
-                    try { Review.Speak(); Viewer.Tick(); } catch (Exception e) { if (viewer) { viewer = false; say("viewer", new JsonObject { ["error"] = e.ToString() }); } }
+                    try { Review.Speak(); Viewer.Tick(); TableMaker.Tick(); } catch (Exception e) { if (viewer) { viewer = false; say("viewer", new JsonObject { ["error"] = e.ToString() }); } }
                     if (held != null) { write("watch.jsonl", held); held = null; }
                     if (last.Length > 0)
                     {

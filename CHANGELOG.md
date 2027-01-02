@@ -1,5 +1,19 @@
 # 変更の記録
 
+## 1.4.0 (2027-01-02)
+- **AIとの見比べ表**: ふり返りの「くわしく」で、その戦闘を「AIが1ターン目から打っていたら」どうなったかを見られるようにした。「このランの表を作る」を押すと、1ラン分をまとめて裏で作る。結果とHPの移り変わりが右に出て、「くわしく」でターンごとのHP・敵のHP・ポーション・パワー・使った札の順番を並べる。終わったばかりのランの分は自動で作る(リプレイMOD 1.2.0 以降が要る)
+- 練習の窓でも、記録とAIを並べて比べられる(両方が2ターン目まで進むと出る)
+- 直した: AIに打たせると「記録の観戦」がAIの手に変わってしまっていた。元の記録は、いつでもそのまま流せる
+- 直した: もう過ぎたターンを「まで」に選ぶと、1ターン余分に進んでいた。行き先は「○ターン目の始まりまで」に変え、過ぎたターンなら最初に戻ってから進む
+- 観戦の速さを覚える。「次 ▶」は、その先をまだ打っていなければ、AIがこのターンを打って進める
+- AllInOne のリプレイMODを 1.2.0 にした
+- New: **Compare with the AI**. In Details you can see how the fight would have gone if the AI had played it from turn 1. "Make the tables" makes them for the whole run in the background: the result and the HP over time at the right, and turn by turn HP, enemy HP, potions, powers and the cards played in order under Details. For a run you have just finished they are made automatically (needs ReplaySpire 1.2.0 or later)
+- New: the practice window can also show the recording and the AI side by side
+- Fixed: after the AI had played, "Watch replay" showed the AI's moves instead of yours. Your original recording is now always kept
+- Fixed: choosing a turn that had already passed went one turn too far. The choices now read "To the start of turn N", and start over from turn 1 if that turn has passed
+- The watch speed is remembered. If nothing has been played beyond this turn, "Next ▶" lets the AI play the turn
+- AllInOne: ReplaySpire 1.2.0
+
 ## 1.3.1 (2027-01-02)
 - 2層より先へ進んだランで、ふり返りの地図の「1層」「2層」に、1つ先の層の地図・ボス・道が出ることがあるのを直した。前に採点したランも、次にゲームを起動した時に自動で直る([#3](https://github.com/kagekage4113-lab/ReviewSpire/issues/3)、原因の調べと報告: yysaki さん)
 - Fixed: in runs that went past act 1, the review could show the next act's map, boss and path for an earlier act. Runs you already have are fixed the next time you start the game (#3, found and reported by yysaki)

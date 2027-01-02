@@ -92,7 +92,7 @@ namespace CoachTest
                 string conf = Path.Combine(_home, "review.config.json");
                 try
                 {
-                    if (File.Exists(conf)) hide = (bool?)JsonNode.Parse(File.ReadAllText(conf))?["hide_advice"] ?? true;
+                    if (File.Exists(conf)) { JsonNode? c = JsonNode.Parse(File.ReadAllText(conf)); hide = (bool?)c?["hide_advice"] ?? true; Viewer._autoTable = (bool?)c?["auto_compare"] ?? true; }
                     else File.WriteAllText(conf, "{\n  \"hide_advice\": true\n}\n");          // true = 遊んでいる間は、AIの意見を画面に出さない
                 }
                 catch (Exception e) { Note("設定が読めません: " + e.Message); }
@@ -208,6 +208,9 @@ namespace CoachTest
             string said = p.StdOut.ReadToEnd(), bad = p.StdErr.ReadToEnd();
             p.WaitForExit(5000);
             Note($"採点({seed}): 終わり方 {p.ExitCode} {said.Trim()} {bad.Trim()}");
+            // 終わったばかりのランは、AIとの見比べ表も自動で作る(ロビーに戻ってから、裏で)
+            if (Viewer._autoTable && (bool?)o["over"] == true && p.ExitCode == 0)
+                try { DirectoryInfo? made = new DirectoryInfo(Path.Combine(_home, "runs")).GetDirectories().Where(d => d.Name.All(char.IsDigit)).OrderByDescending(d => long.Parse(d.Name)).FirstOrDefault(); if (made != null) TableMaker.Fresh = long.Parse(made.Name); } catch { }
         }
     }
 }

@@ -27,7 +27,8 @@ Just play. After a run, open **Run Review** at the top right of the main menu.
 - **AI's replay**: the AI replays every turn from the same hand, 40 times each. **Only moves that really cost you something are marked red.** If the AI could not win the fight either, the review says the path was the problem, or that it was mostly out of your control
 - **Past Runs**: rate runs you played before installing this mod, or on your non-modded save ([more](#past-runs))
 - **Watch the AI**: with [ReplaySpire](https://github.com/kagekage4113-lab/ReplaySpire) installed, you can watch the AI play a fight in the practice window ([more](#watch-the-ai-watch-replay))
-- While you play it only records. **It never clicks, and it never shows advice.** The AI plays only in a practice window you opened, and only after you press ▶
+- **Compare with the AI**: see how a fight would have gone if the AI had played it from turn 1, by HP and turn by turn ([more](#compare-with-the-ai))
+- While you play it only records. **It never clicks, and it never shows advice.** The AI plays only in a practice window you opened, and in the background game that makes the comparison
 
 The text is made by filling fixed sentences with the recorded numbers. No language model is used, there is nothing to pay for and no API key.
 
@@ -53,7 +54,18 @@ To remove it, run `uninstall.bat`. Your records are kept, and it asks whether to
 
 With both installed, the main menu has one button (**Review / Replays**), and **▶ Practice from turn N** lets you replay the fight you are looking at with the same draws.
 
-**Keep both up to date.** With a ReplaySpire older than 1.1.0, "Watch replay" and the turn buttons do not appear.
+**Keep both up to date.** The comparison needs ReplaySpire 1.2.0 or later ("Watch replay" and the turn buttons need 1.1.0).
+
+## Compare with the AI
+
+Pick a fight in Details, and "If the AI had played it from turn 1" appears to the right of the board. Press **Make the tables**, then Yes, to make them for every fight of the run.
+
+- Each one appears when it is done. On our PC (with an NVIDIA GPU) 12 fights took about 2 minutes. It goes on if you close the review and stops when you start a run; press it again to make the rest
+- It shows the AI's result (win or loss, turns, HP left) and the HP over time. **Green means you kept more HP than the AI, red means the AI kept more**
+- **Details** there lists each turn side by side: HP, enemy HP, potions, powers and the cards played, in order
+- For a run you have just finished they are made automatically once you are back in the main menu. To turn that off, set `auto_compare` to `false` (see below)
+- Only for fights that ReplaySpire recorded, and only on the version of the game they were recorded on
+- It is one try by the AI with the same draws and enemy moves. **The AI does not know the draw order**, and a single try includes luck
 
 ## Watch the AI, Watch replay
 
@@ -62,13 +74,15 @@ A small bar appears in the practice window of ReplaySpire (under the AI Coach pa
 | Row | What it does |
 |---|---|
 | **Watch the AI** | Plays the AI's top move |
-| **Watch replay** | Plays back the moves you made |
+| **Watch replay** | Plays back the moves you made in the run |
 
-- On either row, choose "1 move" or how far to go, then press `▶`. Press `■` to stop and play on yourself
+- On either row, choose "1 move" or "To the start of turn N", then press `▶`. If that turn has already passed, it starts over from turn 1. Press `■` to stop and play on yourself
 - `＋` opens the speed (×1, ×2, Instant) and the turn buttons (◀◀ First, ◀ Back, Turn start, Next ▶)
 - Tick "AI plays" in Details before you start practice, and the AI begins right away
 - In shuffled practice only "Watch the AI" is available
-- Once a move differs from the recording, the rest of the recording cannot be used. If you go back a turn, the moves just played (the AI's too) become the new recording. To get your original moves back, start again with Retry
+- If something else has been played (by you or the AI), "Watch replay" goes back to the start of the current turn and plays your original moves. "Turn N ▼" lets you go to a turn of the recording or of the AI
+- Once both have reached turn 2, a panel compares them side by side (close it with ×)
+- The speed is remembered
 - **The AI does not know the draw order.** It sees only what you can see, so it does not always win
 - Practice runs on a temporary save. Your real save is not changed
 
@@ -96,11 +110,12 @@ A small bar appears in the practice window of ReplaySpire (under the AI Coach pa
 
 - **Your play data is never sent anywhere.** The only downloads happen when you run `install.bat`: the official installer of AI Coach gets its parts (Python, PyTorch) and the model from where they are published. They go to `Sts2Coach_AI` in the game folder
 - While you play it writes only to `%LOCALAPPDATA%\Sts2CoachReview` (AI Coach: `%LOCALAPPDATA%\Sts2Coach`). **It only reads your saves**
+- **To make the comparison with the AI, it runs a second copy of the game with no window and no sound.** That copy uses its own save and settings inside `%LOCALAPPDATA%\Sts2CoachReview\compare` and does not connect to Steam. **Your real save is not touched.** It closes by itself when it is done or when you close the game. On a PC with little memory, set `auto_compare` to `false`
 - After a run it starts `review/finish.py` with the Python of AI Coach, then `review/coach_engine.exe` for the replays
 - It uses `127.0.0.1:47781` only as a mark so that two calculations never run at once. Nothing can connect from outside
 - `coach_engine.exe` is not signed. You can delete it and the mod still works, without the AI's replays. How to build it: [engine/BUILD.md](engine/BUILD.md)
 
-To see the advice of AI Coach while you play, set `hide_advice` to `false` in `%LOCALAPPDATA%\Sts2CoachReview\review.config.json`.
+To see the advice of AI Coach while you play, set `hide_advice` to `false` in `%LOCALAPPDATA%\Sts2CoachReview\review.config.json`. Add `"auto_compare": false` there to stop the comparison from being made after each run.
 
 ## Build
 
