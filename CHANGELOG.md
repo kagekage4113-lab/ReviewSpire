@@ -1,5 +1,15 @@
 # 変更の記録
 
+## 1.3.0 (2027-01-02)
+- **AIの観戦**: 練習の窓で、AIが代わりに打つのを見られるようにした。1手ずつ・○ターン目まで・最後まで、速さは等倍・2倍・超高速。いつでも止めて、そこから自分で打てる。「くわしく」の「AIが打つ」にチェックを入れて練習を始めると、すぐにAIが打ち始める。シャッフルでも使える
+- **記録の観戦**: 自分が打った手も、同じように1手ずつ・○ターン目まで流して見られるようにした(リプレイMOD 1.1.0 以降が要る)
+- 練習の窓の中で、前のターン・次のターン・戦闘の最初へ移れるようにした(同じく 1.1.0 以降)
+- AllInOne のリプレイMODを 1.1.0 にした
+- New: **Watch the AI**. In the practice window the AI can play for you: one move, through a turn you choose, or to the end, at ×1, ×2 or instant speed. Stop it at any time and play on yourself. Tick "AI plays" in Details to have it start right away. Works with shuffled practice too
+- New: **Watch replay**. Play back your own recorded moves the same way (needs ReplaySpire 1.1.0 or later)
+- New: go to the previous turn, the next turn or the start of the fight without leaving the practice window (also needs 1.1.0)
+- AllInOne: ReplaySpire 1.1.0
+
 ## 1.2.0 (2026-12-31)
 - **過去のラン**: このMODを入れる前のランや、MODなしのセーブで遊んだランも、ゲームの対戦履歴から採点できるようにした(ふり返りの右上「過去のラン」)。見られるのは、階ごとの勝率・カード報酬・道。1手ごとの採点はできない。一覧をドラッグすると、まとめて採点できる
 - AllInOne のリプレイMODを 1.0.5 にした(記録がたくさんあると、リプレイビューアを開いた時にゲームが固まることがあったのを直した)

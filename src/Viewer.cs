@@ -92,6 +92,7 @@ namespace CoachTest
             return b;
         }
 
+        private static bool _aiPlay;                 // 「AIが打つ」を付けているか
         private static Theme? _look;
 
         private static Theme Look()
@@ -104,7 +105,7 @@ namespace CoachTest
                 if (border != null) { b.BorderColor = new Color(border); b.BorderWidthLeft = b.BorderWidthRight = b.BorderWidthTop = b.BorderWidthBottom = 1; }
                 return b;
             }
-            foreach (string t in new[] { "Button", "CheckBox" })
+            foreach (string t in new[] { "Button", "CheckBox", "OptionButton", "MenuButton" })
             {
                 th.SetStylebox("normal", t, Box("#2a3342", "#46536b", 6, 14));
                 th.SetStylebox("hover", t, Box("#34415a", "#5b8def", 6, 14));
@@ -321,6 +322,9 @@ namespace CoachTest
 
         private sealed class Beat { public bool Calm; public int T; public JsonElement R; public double? W, H, D; }   // 棒1本 = 1手。W・H は、その手を打った後の評価と戦闘後HPの見込み。D は前からの動き
 
+        /// <summary>リプレイMODのビューアの「レビュービューア」から呼ばれる(名前で探されるので、変えない)</summary>
+        internal static void Reopen() { if (_on != null && GodotObject.IsInstanceValid(_on)) Open(_on); }
+
         private static void Open(NMainMenu menu)
         {
             _en = Lang() != "jpn";
@@ -424,9 +428,13 @@ namespace CoachTest
             name.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
             line.AddChild(name);
             Button drill = Btn(T("このターンから練習", "Practice from this turn"), () => { });          // リプレイMODがあって、この戦闘の記録がある時だけ
-            line.AddChild(drill);
+            HBoxContainer line2 = new();             // リプレイMODで始める物は、見出しがつぶれないように、別の段にする
+            body.AddChild(line2);
+            line2.AddChild(drill);
             Button mix = Btn("", () => { });                                                        // 同じ戦闘を、引く順番を変えて最初から
-            line.AddChild(mix);
+            line2.AddChild(mix);
+            CheckBox aiPlay = new() { Text = T("AIが打つ", "AI plays"), ButtonPressed = _aiPlay };      // 練習の窓で、AIが打つのを見る
+            line2.AddChild(aiPlay);
             Button things = Btn(T("デッキ", "Deck"), () => { });
             line.AddChild(things);
             Button unfold = Btn(T("ひらく", "Expand"), () => { }), fold = Btn(T("とじる", "Collapse"), () => { });
@@ -896,19 +904,21 @@ namespace CoachTest
 
             void Drill()
             {
-                drill.Visible = mix.Visible = Tape() != null;
-                mix.Text = T("▶ シャッフル", "▶ Shuffled");
+                line2.Visible = Tape() != null;
+                mix.Text = _aiPlay ? T("▶ シャッフルで見る", "▶ Watch shuffled") : T("▶ シャッフル", "▶ Shuffled");
+                aiPlay.TooltipText = T("練習の窓で、AIが代わりに打つのを見ます。いつでも止めて、そこから自分で打てます。\n「ターン○から」は、その前のターンまでを自分が打った通りに進めて、そこからAIが打ちます", "Watch the AI play in the practice window. You can stop it at any time and play on yourself.\n\"From turn N\" repeats your own moves up to that turn, then the AI takes over.");
                 mix.TooltipText = T("リプレイMODで、同じ相手に、引く順番と敵の動きを変えて、1ターン目からやり直します(別の窓が開きます。本物のセーブには影響しません)", "Replay this fight from turn 1 with different draws and enemy moves, using ReplaySpire.\nOpens another game window; your real save is not touched.");
-                drill.Text = T($"▶ ターン{Math.Max(1, shown)}から練習", $"▶ Practice from turn {Math.Max(1, shown)}");
+                drill.Text = _aiPlay ? T($"▶ ターン{Math.Max(1, shown)}からAIを見る", $"▶ Watch the AI from turn {Math.Max(1, shown)}") : T($"▶ ターン{Math.Max(1, shown)}から練習", $"▶ Practice from turn {Math.Max(1, shown)}");
                 drill.TooltipText = T("リプレイMODで、同じ引き・同じ敵の動きのまま、このターンからやり直します(別の窓が開きます。本物のセーブには影響しません)", "Replay from this turn with the same draws and enemy moves, using ReplaySpire.\nOpens another game window; your real save is not touched.");
             }
             void Start(Button b, int turn, bool shuffle)
             {
                 if (Tape() is not { } f) return;
-                if (ReplayLink.Practice(f, turn, shuffle) is { } bad) { b.Text = T("始められませんでした", "Could not start"); b.TooltipText = bad; }
+                if (ReplayLink.Practice(f, turn, shuffle, _aiPlay) is { } bad) { b.Text = T("始められませんでした", "Could not start"); b.TooltipText = bad; }
             }
             drill.Pressed += () => Start(drill, Math.Max(1, shown), false);
             mix.Pressed += () => Start(mix, 1, true);
+            aiPlay.Toggled += on => { _aiPlay = on; Drill(); };
 
             void Slide(int k)
             {
@@ -1081,7 +1091,7 @@ namespace CoachTest
                 else text.Text = run == null ? T("まだ記録がありません。1ラン遊ぶと、ここに並びます。", "No runs yet. Finish a run and it will show up here.") + (PastJudge == null ? "" : T("\n\nこのMODを入れる前に遊んだランは、右上の「過去のラン」から採点できます。", "\n\nRuns you played before installing this mod can be rated from Past Runs at the top right.")) : Summary(run);
                 Kit();
                 bool war = one && beats.Count > 0;
-                drill.Visible = mix.Visible = false;
+                line2.Visible = false;
                 slide.Visible = byHp.Visible = unfold.Visible = fold.Visible = war;
                 fight.CustomMinimumSize = new Vector2(war ? X(beats.Count) + 12 : 0, 0);
                 if (war) { Board(beats[0].T); Slide(0); } else boardBox.Visible = false;

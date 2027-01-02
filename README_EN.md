@@ -26,7 +26,8 @@ Just play. After a run, open **Run Review** at the top right of the main menu.
 - **Details**: win rate by floor, a rating for every move, your hand and piles, and the map (your path and the AI's pick)
 - **AI's replay**: the AI replays every turn from the same hand, 40 times each. **Only moves that really cost you something are marked red.** If the AI could not win the fight either, the review says the path was the problem, or that it was mostly out of your control
 - **Past Runs**: rate runs you played before installing this mod, or on your non-modded save ([more](#past-runs))
-- While you play it only records. **It never clicks, and it never shows advice**
+- **Watch the AI**: with [ReplaySpire](https://github.com/kagekage4113-lab/ReplaySpire) installed, you can watch the AI play a fight in the practice window ([more](#watch-the-ai-watch-replay))
+- While you play it only records. **It never clicks, and it never shows advice.** The AI plays only in a practice window you opened, and only after you press ▶
 
 The text is made by filling fixed sentences with the recorded numbers. No language model is used, there is nothing to pay for and no API key.
 
@@ -51,6 +52,25 @@ To remove it, run `uninstall.bat`. Your records are kept, and it asks whether to
 **If you have ReplaySpire from the Steam Workshop, do not use the `AllInOne` zip**, or you will have it twice. The two mods work alone, installed separately, or together.
 
 With both installed, the main menu has one button (**Review / Replays**), and **▶ Practice from turn N** lets you replay the fight you are looking at with the same draws.
+
+**Keep both up to date.** With a ReplaySpire older than 1.1.0, "Watch replay" and the turn buttons do not appear.
+
+## Watch the AI, Watch replay
+
+A small bar appears in the practice window of ReplaySpire (under the AI Coach panel; drag it anywhere).
+
+| Row | What it does |
+|---|---|
+| **Watch the AI** | Plays the AI's top move |
+| **Watch replay** | Plays back the moves you made |
+
+- On either row, choose "1 move" or how far to go, then press `▶`. Press `■` to stop and play on yourself
+- `＋` opens the speed (×1, ×2, Instant) and the turn buttons (◀◀ First, ◀ Back, Turn start, Next ▶)
+- Tick "AI plays" in Details before you start practice, and the AI begins right away
+- In shuffled practice only "Watch the AI" is available
+- Once a move differs from the recording, the rest of the recording cannot be used. If you go back a turn, the moves just played (the AI's too) become the new recording. To get your original moves back, start again with Retry
+- **The AI does not know the draw order.** It sees only what you can see, so it does not always win
+- Practice runs on a temporary save. Your real save is not changed
 
 ## Past Runs
 
@@ -96,6 +116,7 @@ Put `Sts2CoachReview.dll`, `src/Sts2CoachReview.json`, `review` (with `coach_eng
 
 - The AI that rates the run, the code that reads the screen and the word lists in `review/words.txt`: [jkomiyama/sts2_coaching](https://github.com/jkomiyama/sts2_coaching) (MIT). The `AI_Coach` folder in the zip is its official release, unmodified
 - The turn replays and the detailed board export: [tfriedel/spire-mentor](https://github.com/tfriedel/spire-mentor) (MIT)
+- Playing the cards in Watch the AI (`src/Hands.cs`): [YuuLuo/spire-advisor](https://github.com/YuuLuo/spire-advisor) (MIT)
 - The look of the screen, and practice: [ReplaySpire](https://github.com/kagekage4113-lab/ReplaySpire) (MIT)
 
 Art, icons and card text are read from your own copy of the game and are not in this repository.

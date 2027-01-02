@@ -58,11 +58,23 @@ namespace CoachTest
         public static void Init()
         {
             if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("STS2_COACH_TEST"))) return;      // 自動で回すラボの中では何もしない
-            if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("SPIRE_PRACTICE_SESSION"))) return;   // リプレイMODの練習の窓。練習は、ふり返りに残さない
+            if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("SPIRE_PRACTICE_SESSION")))   // リプレイMODの練習の窓。練習は、ふり返りに残さない。AIの観戦だけ動かす
+            {
+                _home = Home();
+                Viewer.Lang = () => Texts.GameLanguage;
+                Callable.From(() => { _ = AutoPlay.Main(Note); }).CallDeferred();
+                return;
+            }
             _mod = Path.GetDirectoryName(typeof(Review).Assembly.Location) ?? "";
-            string? data = System.Environment.GetEnvironmentVariable("STS2_COACH_DATA");
-            _home = string.IsNullOrEmpty(data) ? Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "Sts2CoachReview") : Path.Combine(data, "review");
+            _home = Home();
             Callable.From(() => { _ = Main(); }).CallDeferred();
+        }
+
+        private static string Home()
+        {
+            string? data = System.Environment.GetEnvironmentVariable("STS2_COACH_DATA");
+            string plain = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "Sts2CoachReview");
+            return string.IsNullOrEmpty(data) || Path.GetFileName(data) == "practice" ? plain : Path.Combine(data, "review");      // practice = 練習の窓のために Share() が入れた場所
         }
 
         private static void Note(string text) { try { File.AppendAllText(Path.Combine(_home, "review.log"), $"{DateTime.Now:s} {text}\n"); } catch { } }

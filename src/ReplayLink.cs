@@ -86,10 +86,16 @@ namespace CoachTest
         }
 
         /// <summary>練習を始める(リプレイMODが、別の窓でゲームを立ち上げる)。返り値は失敗の理由か null</summary>
-        public static string? Practice(string file, int turn, bool shuffle)
+        public static string? Practice(string file, int turn, bool shuffle, bool ai)
         {
-            try { _launch!.Invoke(null, new object[] { file, shuffle, turn }); return null; }
+            try
+            {
+                System.Environment.SetEnvironmentVariable(AutoPlay.Env, ai ? "1" : "0");      // 立ち上がる練習の窓に引きつがれる
+                _launch!.Invoke(null, new object[] { file, shuffle, turn });
+                return null;
+            }
             catch (Exception e) { return (e.InnerException ?? e).Message; }
+            finally { System.Environment.SetEnvironmentVariable(AutoPlay.Env, null); }
         }
     }
 }
