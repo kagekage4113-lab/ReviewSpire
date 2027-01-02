@@ -140,14 +140,16 @@ namespace CoachTest
                         File.Move(to + ".tmp", to, true);
                     }
                     File.WriteAllText(Path.Combine(_home, "lang.txt"), lang);
-                    if (py == null || !Directory.EnumerateDirectories(Path.Combine(_home, "runs")).Any(d => File.Exists(Path.Combine(d, "engine.jsonl")) || (File.Exists(Path.Combine(d, "replay.jsonl")) && Said(d) != lang))) return;
+                    if (py == null || !Directory.EnumerateDirectories(Path.Combine(_home, "runs")).Any(d => File.Exists(Path.Combine(d, "engine.jsonl")) || (File.Exists(Path.Combine(d, "replay.jsonl")) && File.Exists(Path.Combine(d, "src", "run.json")) && Said(d) != $"{lang} {Form}"))) return;
                     using (Win32ProcessLauncher.Launch(py, new[] { "-B", Path.Combine(_mod, "review", "again.py"), _home }, _mod, new System.Collections.Generic.Dictionary<string, string?> { ["PYTHONUTF8"] = "1" }, new[] { "PYTHONHOME", "PYTHONPATH" })) { }
                 }
                 catch (Exception e) { Note("言語の準備: " + e.Message); }
             });
         }
 
-        // そのランの文が、何語で作ってあるか(1.0.x の記録は日本語)
+        private const int Form = 2;      // view.json の作り方の版(review/view_replay.py の FORM と同じ数)
+
+        // そのランの view.json が、何語の、どの版の作り方か(例: jpn 2)
         private static string Said(string dir) => File.Exists(Path.Combine(dir, "lang.txt")) ? File.ReadAllText(Path.Combine(dir, "lang.txt")).Trim() : "jpn";
 
         /// <summary>

@@ -1,5 +1,9 @@
 # 変更の記録
 
+## 1.3.1 (2027-01-02)
+- 2層より先へ進んだランで、ふり返りの地図の「1層」「2層」に、1つ先の層の地図・ボス・道が出ることがあるのを直した。前に採点したランも、次にゲームを起動した時に自動で直る([#3](https://github.com/kagekage4113-lab/ReviewSpire/issues/3)、原因の調べと報告: yysaki さん)
+- Fixed: in runs that went past act 1, the review could show the next act's map, boss and path for an earlier act. Runs you already have are fixed the next time you start the game (#3, found and reported by yysaki)
+
 ## 1.3.0 (2027-01-02)
 - **AIの観戦**: 練習の窓で、AIが代わりに打つのを見られるようにした。1手ずつ・○ターン目まで・最後まで、速さは等倍・2倍・超高速。いつでも止めて、そこから自分で打てる。「くわしく」の「AIが打つ」にチェックを入れて練習を始めると、すぐにAIが打ち始める。シャッフルでも使える
 - **記録の観戦**: 自分が打った手も、同じように1手ずつ・○ターン目まで流して見られるようにした(リプレイMOD 1.1.0 以降が要る)

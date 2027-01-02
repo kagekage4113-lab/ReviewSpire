@@ -18,14 +18,14 @@ def note(home, d, say):
 def main(home):
     import lang, lines, view_replay
     home = pathlib.Path(home); now = lang.current(home)
-    for d in sorted((home / "runs").glob("*"), key=lambda p: p.name, reverse=True):      # ゲームの表示言語が変わったら、前のランの文も作り直す
+    for d in sorted((home / "runs").glob("*"), key=lambda p: p.name, reverse=True):      # ゲームの表示言語か、view.json の作り方が変わったら、前のランの分も作り直す
         was = (d / "lang.txt").read_text(encoding="utf-8").strip() if (d / "lang.txt").exists() else "jpn"
-        if was == now or not (d / "replay.jsonl").exists() or not (d / "src" / "run.json").exists():
+        if was == f"{now} {view_replay.FORM}" or not (d / "replay.jsonl").exists() or not (d / "src" / "run.json").exists():
             continue
         try:
             view_replay.build(d)
         except Exception as e:
-            note(home, d, f"言語を変えられません: {e!r}")
+            note(home, d, f"作り直せません: {e!r}")
     lk = socket.socket()
     try:
         lk.bind(("127.0.0.1", 47781))

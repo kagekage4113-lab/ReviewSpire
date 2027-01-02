@@ -328,6 +328,7 @@ def kit(X):
     return None if r is None else dict(deck=pack([[c["title"], c["id"], c["type"]] for c in r["deck_detail"]]), n=len(r["deck_detail"]), relics=r.get("relics") or [], potions=r.get("potions") or [])
 
 
+FORM = 2      # view.json の作り方の版。上げると、次にゲームを起動した時に、前のランの view.json も作り直す(Review.cs の Form と同じ数にする)。2 = 地図が次の層の物になるのを直した
 NODE = {"Monster": "敵", "Elite": "エリート", "RestSite": "休憩", "Shop": "商人", "Treasure": "宝箱", "Unknown": "不明", "Boss": "ボス", "Ancient": "エンシェント"}
 
 
@@ -335,14 +336,15 @@ def maps(d, R, run):
     """層ごとの地図と、通った道・AIのおすすめ。地図の形は記録(map)から。無い昔のランは、種から作り直した map.jsonl があればそれを使う"""
     old = {m["act"]: m for m in lines(d / "map.jsonl")}; Q = {r["floor"]: r for r in R if r["kind"] == "Map"}; out = []; f0 = 0
     for ai, act in enumerate(run["map_point_history"]):
-        rec = [Q[n] for n in range(f0 + 1, f0 + len(act) + 1) if n in Q and (Q[n].get("map") or {}).get("pts")]; pts = rec[-1]["map"]["pts"] if rec else (old.get(ai + 1) or {}).get("pts")
+        # ボスを倒して次の層に入った直後にも、階の数が進む前に地図が記録されることがある(今いる所 at が無い)。これは次の層の地図なので、次の層の方で使う (#3、yysaki さん)
+        rec = [q for n in ([f0] if f0 else []) + list(range(f0 + 1, f0 + len(act) + 1)) if (q := Q.get(n)) and (q.get("map") or {}).get("pts") and (not q["map"].get("at")) == (n == f0)]; pts = rec[-1]["map"]["pts"] if rec else (old.get(ai + 1) or {}).get("pts")
         boss = [b for b in ((rec[-1]["map"].get("boss") if rec else None) or (old.get(ai + 1) or {}).get("boss") or []) if b]   # 地図の上に出ているボス(A10の最後の層は2体)
         if pts:
             P = {(c, r): (t, [tuple(x) for x in ch]) for c, r, t, ch in pts if ch or t == "Boss"}
             top = [k for k in P if P[k][0] == "Boss"]
             if len(boss) == 2 and len(top) == 1:                          # 種から作り直した地図には、2体目の点が無い
                 (c, r), = top; P[c, r] = ("Boss", [(c, r + 1)]); P[c, r + 1] = ("Boss", [])
-            at = next((k for k in P if k[1] == 0), None) or (rec[0]["map"].get("at") if rec else None); go, best = {}, {}
+            at = next((k for k in P if k[1] == 0), None) or next((q["map"]["at"] for q in rec if q["map"].get("at")), None); go, best = {}, {}
             if at:
                 go[f0 + 1] = list(at)
             for i in range(1, len(act)):
@@ -402,7 +404,7 @@ def judge_marks(M):
 
 def build(d):
     d = pathlib.Path(d); D = light(data(d)); p = d / "view.json"; t = d / f"view.{os.getpid()}.tmp"      # ゲームのロビーのビューア用
-    t.write_text(json.dumps(D, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"); t.replace(p); (d / "lang.txt").write_text(D["lang"], encoding="utf-8"); return p
+    t.write_text(json.dumps(D, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"); t.replace(p); (d / "lang.txt").write_text(f"{D['lang']} {FORM}", encoding="utf-8"); return p
 
 
 if __name__ == "__main__":
